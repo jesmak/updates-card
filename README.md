@@ -54,8 +54,7 @@ masonry or panel view, or a stack or other card the card is inside, even in a se
 | Name               | Type   | Description                                                                                                                                                                                                                                                                                                      | Default                                                                         |
 | ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `title`            | string | The card's title. Set empty (`""`), the card has none, and its status line takes the title's place beside the icon                                                                                                                                                                                               | "Updates" in the viewer's language                                              |
-| `groups`           | list   | The groups, each with the options below                                                                                                                                                                                                                                                                          | Every update entity in one group                                                |
-| `names`            | list   | Names of your own for single rows, each an `entity` and the `name` its row shows instead of the one the card gives it                                                                                                                                                                                            |                                                                                 |
+| `groups`           | list   | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                                                                                                           |                                                                                 |
 | `install_action`   | action | What the **Update all** button does, as any dashboard action. A script is followed while it runs (below). Without it, there is no such button                                                                                                                                                                    |                                                                                 |
 | `height_mode`      | string | How tall the card is. `auto` fits its content, `fixed` keeps it at `height`, `max` lets it grow up to `max_height`. In `fixed` and `max` the list scrolls. A height in grid rows, set in the layout tab of a sections view, is used instead                                                                      | `fixed` when `height` is set, `max` when only `max_height` is, otherwise `auto` |
 | `height`           | number | The card's height in pixels, for `fixed`                                                                                                                                                                                                                                                                         |                                                                                 |
@@ -63,24 +62,42 @@ masonry or panel view, or a stack or other card the card is inside, even in a se
 | `row_step`         | string | How the card rounds its height on automatic rows in a sections view, with `height_mode` `auto` or `max`. `full` rounds up to whole rows, with the room left over under the header, and `half` to half rows, which saves space but may leave the cards under it half a row off the rows of the sections beside it | `full`                                                                          |
 | `scroll_indicator` | string | How the list, or the lines under the check when nothing is waiting, show that there are more when they scroll in a card held to a height. `both` fades the edges where they run on and shows a thin scrollbar, `fade` only fades the edges, `scrollbar` only shows the scrollbar                                 | `both`                                                                          |
 
-A group holds the update entities of an integration, in some areas or outside them, or exactly the entities listed.
+### Group options
 
-| Name                 | Type   | Description                                                                                                                                                                 |
-| -------------------- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `name`               | string | Shown above the group. Without one, the group has no heading                                                                                                                |
-| `integration`        | string | Only update entities of this integration, such as `esphome` or `marketplace`                                                                                                |
-| `areas`              | list   | Only update entities in these areas, by the entity's own area or else its device's                                                                                          |
-| `exclude_areas`      | list   | No update entities from these areas                                                                                                                                         |
-| `entities`           | list   | Exactly these entities, instead of the integration and areas. Besides update entities, sensors that count waiting updates and binary sensors that tell of a problem (below) |
-| `exclude`            | list   | Entities never shown in the group                                                                                                                                           |
-| `list_attribute`     | string | The attribute of a count sensor that lists what waits                                                                                                                       |
-| `reason_attribute`   | string | The attribute of a problem sensor that tells what the problem is, as a text or a list of them                                                                               |
-| `age_attribute`      | string | The attribute that tells how many days the oldest update has waited                                                                                                         |
-| `age_days`           | number | From how many days on, by `age_attribute`, the row's count is shown in orange                                                                                               |
-| `reported_attribute` | string | The attribute that tells when the entity's source last reported, as a date and time. Shown on the rows' own lines under the check (below)                                   |
+A group takes its updates by filters or as a list of chosen entities. The visual editor asks which when a group is
+added, and shows only that way's options. With `entities`, the filters are not used. Either way, its `name` is shown
+above it, and a group without one has no heading.
+
+By filters, a group holds every update entity that matches all the filters given. With none given, it holds every
+update entity.
+
+| Name            | Type   | Description                                                                        |
+| --------------- | ------ | ---------------------------------------------------------------------------------- |
+| `integration`   | string | Only update entities of this integration, such as `esphome` or `marketplace`       |
+| `areas`         | list   | Only update entities in these areas, by the entity's own area or else its device's |
+| `exclude_areas` | list   | No update entities from these areas                                                |
+| `exclude`       | list   | Update entities never shown                                                        |
+| `names`         | list   | Names of your own for the group's rows, each an `entity` and a `name`              |
+
+As a list, `entities` holds exactly the entities given, shown sorted by name. Besides update entities, they may be
+sensors that count waiting updates and binary sensors that tell of a problem (below). Each is an entity id, or an object
+with the entity and the options its row reads:
+
+| Name                 | Type   | For                     | Description                                                                                                        |
+| -------------------- | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `entity`             | string | All                     | The entity                                                                                                         |
+| `name`               | string | All                     | The row's name, instead of the one the card gives it                                                               |
+| `list_attribute`     | string | Count sensors           | The attribute that lists what waits                                                                                |
+| `reason_attribute`   | string | Problem sensors         | The attribute that tells what the problem is, as a text or a list of them                                          |
+| `age_attribute`      | string | Update entities, counts | The attribute that tells how many days the oldest update has waited                                                |
+| `age_days`           | number | Update entities, counts | From how many days on, by `age_attribute`, the row's version or count is shown in orange                           |
+| `reported_attribute` | string | All                     | The attribute that tells when the entity's source last reported, as a date and time. Shown under the check (below) |
 
 Update entities hidden in Home Assistant are left out, except when listed in `entities`. Sensors and binary sensors are
-taken only from `entities`, never by the integration or the areas.
+taken only from `entities`, never by the filters.
+
+Configurations from before version 1.3.0, which gave a group the row attributes of all its entities and the card the
+names of all rows, still work. The visual editor writes them in the shape above when something is changed in it.
 
 ## What it shows
 
@@ -123,7 +140,7 @@ their group, and don't count as waiting. The status line counts them instead. ES
 entity available, and its status sensor too, which turns off. That is why the device's other entities are asked, and
 why a connection sensor counts by what it says.
 
-**Counts and problems.** A sensor listed in a group's `entities` counts updates that have no update entity, such as a
+**Counts and problems.** A sensor listed in `entities` counts updates that have no update entity, such as a
 server's waiting packages. It waits while its state is above zero and shows the state with its unit, and at zero it is
 up to date. With `list_attribute`, its row opens to the list. With `age_attribute` and `age_days`, its count turns orange
 once the oldest update has waited that long. A binary sensor listed there tells that something needs attention, such as
@@ -133,7 +150,8 @@ counts for **Update all**.
 **Names.** A row is named after its device, as the entity's own name adds only "Firmware" to it. When a device has more
 than one update entity, each row is named after both the device and the entity, to tell them apart. When an update
 entity shares its device with another entity of the group, its row takes the entity's name alone. A count or problem
-sensor's row is named after its device. `names` gives any row a name of your own.
+sensor's row is named after its device. A listed entity's `name`, or a name in the `names` of a group of filters, wins
+over all of these.
 
 **A device that isn't there.** The card lists update entities, and Home Assistant creates a new ESPHome device's update
 entity disabled. Such a device shows once its update entity is enabled in the device's settings.
@@ -151,9 +169,10 @@ with the list. While an **Update all** script runs, its progress bar takes its r
 
 With nothing waiting, a card held to a set height, fixed or in rows, shows a check under the line of those up to date,
 with a line for each named group with devices saying how many of them are up to date and how many are unreachable. The groups without a
-name share a line when a named group has one too. When no group with devices has a name, each row whose `reported_attribute` tells when
-its source last reported gets a line of its own instead, saying how long ago that was, and whether the row is unreachable. Rows without
-it get no line. When there are more lines than fit, they scroll.
+name share a line when a named group has one too. Each row whose `reported_attribute` tells when
+its source last reported gets a line of its own under its group's, muted, saying how long ago that was, and whether the row is
+unreachable. When no group with devices has a name, those lines are the only ones, and rows without the attribute get none. When
+there are more lines than fit, they scroll.
 
 On automatic rows in a sections view the card takes whole rows, so the cards under it stay on the rows, or with
 `row_step: half` half rows. The room left over goes under the status line. With `max_height`, it grows the same way up
@@ -199,8 +218,9 @@ groups:
 type: custom:updates-card
 groups:
   - entities:
-      - update.router_firmware
-      - update.nas_firmware
+      - entity: update.router_firmware
+      - entity: update.nas_firmware
+        name: NAS
 ```
 
 ### Servers' packages
@@ -213,19 +233,22 @@ type: custom:updates-card
 title: Servers
 groups:
   - entities:
-      - update.web_server_os
-      - sensor.web_server_packages
-      - binary_sensor.web_server_problem
-      - sensor.media_box_packages
-      - binary_sensor.media_box_problem
-    list_attribute: packages
-    reason_attribute: reasons
-    age_attribute: oldest_days
-    age_days: 60
-    reported_attribute: reported_at
-names:
-  - entity: update.web_server_os
-    name: Web server OS
+      - entity: update.web_server_os
+        name: Web server OS
+      - entity: sensor.web_server_packages
+        list_attribute: packages
+        age_attribute: oldest_days
+        age_days: 60
+        reported_attribute: reported_at
+      - entity: binary_sensor.web_server_problem
+        reason_attribute: reasons
+      - entity: sensor.media_box_packages
+        list_attribute: packages
+        age_attribute: oldest_days
+        age_days: 60
+        reported_attribute: reported_at
+      - entity: binary_sensor.media_box_problem
+        reason_attribute: reasons
 ```
 
 ## Translating

@@ -1,0 +1,157 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { UpdatesCardEditor, groupKind, tidyEntity, typedOnly, withFilters } from "../src/editor";
+import type { UpdatesCardConfig } from "../src/types";
+import { fakeHass } from "./fixtures";
+
+describe("groupKind", () => {
+    it("is a list once there is one, an empty one too, and filters otherwise", () => {
+        expect(groupKind({ entities: [] })).toBe("list");
+        expect(groupKind({ areas: ["cabin"] })).toBe("filter");
+        expect(groupKind({})).toBe("filter");
+    });
+});
+
+describe("withFilters", () => {
+    it("replaces the filters and keeps the name and what the form doesn't show", () => {
+        const group = { name: "Home", integration: "esphome", areas: ["cabin"], reported_attribute: "at" };
+        expect(withFilters(group, { ...group, integration: "", areas: [], exclude: ["update.a"] })).toEqual({
+            name: "Home",
+            exclude: ["update.a"],
+            reported_attribute: "at",
+        });
+    });
+});
+
+describe("tidyEntity", () => {
+    it("keeps only the fields its kind of row reads, and the age in days with the age attribute", () => {
+        expect(tidyEntity({ entity: "binary_sensor.p", name: "", list_attribute: "list", reason_attribute: "why" })).toEqual({
+            entity: "binary_sensor.p",
+            reason_attribute: "why",
+        });
+        expect(tidyEntity({ entity: "sensor.c", age_days: 30, reported_attribute: "at" })).toEqual({
+            entity: "sensor.c",
+            reported_attribute: "at",
+        });
+        expect(tidyEntity({ entity: "update.u", age_attribute: "days", age_days: 30, list_attribute: "x" })).toEqual({
+            entity: "update.u",
+            age_attribute: "days",
+            age_days: 30,
+        });
+    });
+
+    it("keeps an entity not picked yet, so it holds its place in the list", () => {
+        expect(tidyEntity({ entity: "", name: "", list_attribute: "list" })).toEqual({ entity: "" });
+    });
+});
+
+describe("the group list", () => {
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    async function editor(config: Partial<UpdatesCardConfig>) {
+        const element = new UpdatesCardEditor();
+        element.hass = fakeHass([]);
+        element.setConfig({ type: "custom:updates-card", ...config });
+        let sent: UpdatesCardConfig | undefined;
+        element.addEventListener("config-changed", (event) => (sent = (event as CustomEvent<{ config: UpdatesCardConfig }>).detail.config));
+        document.body.append(element);
+        await element.updateComplete;
+        const click = async (selector: string, index = 0) => {
+            element.shadowRoot!.querySelectorAll<HTMLElement>(selector)[index]!.click();
+            await element.updateComplete;
+        };
+        return { element, click, sent: () => sent?.groups };
+    }
+
+    it("adds a group of the kind chosen, a list with an entity to pick", async () => {
+        const { element, click, sent } = await editor({});
+        await click(".add");
+        await click(".choice", 1);
+        expect(sent()).toEqual([{ entities: [{ entity: "" }] }]);
+        expect(element.shadowRoot!.querySelectorAll(".choice")).toHaveLength(0);
+        expect(element.shadowRoot!.querySelectorAll(".entity.open")).toHaveLength(1);
+    });
+
+    it("keeps a list emptied of its entities a list", async () => {
+        const { click, sent } = await editor({ groups: [{ name: "Network", entities: ["update.a"] }] });
+        await click(".item .pick");
+        await click(".entity .act");
+        expect(sent()).toEqual([{ name: "Network", entities: [] }]);
+    });
+
+    it("keeps the open group open as groups before it move and go", async () => {
+        const { element, click, sent } = await editor({ groups: [{ name: "A" }, { name: "B", integration: "esphome" }] });
+        const open = () => element.shadowRoot!.querySelector(".item.open b")?.textContent;
+        await click(".item .pick", 1);
+        // The first group's arrow down.
+        await click(".item:not(.open) .act", 1);
+        expect(sent()!.map((group) => group.name)).toEqual(["B", "A"]);
+        expect(open()).toBe("B");
+        await click(".item.open .act", 2);
+        expect(sent()).toEqual([{ name: "A" }]);
+        expect(open()).toBeUndefined();
+    });
+});
+
+describe("sending", () => {
+    afterEach(() => {
+        vi.useRealTimers();
+        document.body.innerHTML = "";
+    });
+
+    async function typing() {
+        const element = new UpdatesCardEditor();
+        element.hass = fakeHass([]);
+        element.setConfig({ type: "custom:updates-card", groups: [{ name: "A" }] });
+        const sent: UpdatesCardConfig[] = [];
+        element.addEventListener("config-changed", (event) =>
+            sent.push((event as CustomEvent<{ config: UpdatesCardConfig }>).detail.config),
+        );
+        document.body.append(element);
+        await element.updateComplete;
+        element.shadowRoot!.querySelector<HTMLElement>(".item .pick")!.click();
+        await element.updateComplete;
+        vi.useFakeTimers();
+        element
+            .shadowRoot!.querySelector(".item-form ha-form")!
+            .dispatchEvent(new CustomEvent("value-changed", { detail: { value: { group_name: "AB" } } }));
+        return { element, sent: () => sent.map((config) => config.groups?.map((group) => group.name)) };
+    }
+
+    it("waits for typing to pause", async () => {
+        const { sent } = await typing();
+        vi.advanceTimersByTime(349);
+        expect(sent()).toEqual([]);
+        vi.advanceTimersByTime(1);
+        expect(sent()).toEqual([["AB"]]);
+    });
+
+    it("goes when the field is left, once", async () => {
+        const { element, sent } = await typing();
+        element.dispatchEvent(new Event("focusout"));
+        expect(sent()).toEqual([["AB"]]);
+        vi.advanceTimersByTime(1000);
+        expect(sent()).toEqual([["AB"]]);
+    });
+
+    it("goes with a choice made meanwhile, once", async () => {
+        const { element, sent } = await typing();
+        element.shadowRoot!.querySelector<HTMLElement>(".add")!.click();
+        await element.updateComplete;
+        element.shadowRoot!.querySelector<HTMLElement>(".choice")!.click();
+        expect(sent()).toEqual([["AB", undefined]]);
+        vi.advanceTimersByTime(1000);
+        expect(sent()).toEqual([["AB", undefined]]);
+    });
+});
+
+describe("typedOnly", () => {
+    it("lets only a change of text fields wait for typing to pause", () => {
+        expect(typedOnly({ entity: "sensor.a", name: "We" }, { entity: "sensor.a", name: "W" })).toBe(true);
+        expect(typedOnly({ entity: "sensor.b" }, { entity: "sensor.a" })).toBe(false);
+        expect(typedOnly({ entity: "sensor.a", age_days: 3 }, { entity: "sensor.a" })).toBe(false);
+        expect(typedOnly({ title: "Up" }, { title: "Up" })).toBe(false);
+    });
+});

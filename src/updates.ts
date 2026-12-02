@@ -8,12 +8,24 @@
  */
 import { BUNCH_MIN, FEATURE_INSTALL, VERSION_WAIT } from "./const";
 import type { HassEntity, HomeAssistant } from "./hass";
-import type { ActionConfig, Bunch, Group, GroupConfig, Row, RowKind, UpdatesCardConfig } from "./types";
+import type {
+    ActionConfig,
+    Bunch,
+    EntityConfig,
+    Group,
+    GroupConfig,
+    NameConfig,
+    Row,
+    RowAttributes,
+    RowKind,
+    SourceConfig,
+    UpdatesCardConfig,
+} from "./types";
 
 /** What an entity of each domain a group lists is as a row. Only update entities are found by the filters. */
 const KINDS: Record<string, RowKind> = { update: "update", sensor: "count", binary_sensor: "problem" };
 
-function kindOf(entityId: string): RowKind | undefined {
+export function kindOf(entityId: string): RowKind | undefined {
     return KINDS[entityId.split(".")[0]];
 }
 
@@ -37,22 +49,79 @@ function areaOf(hass: HomeAssistant, entityId: string): string | undefined {
     return (entry?.device_id && hass.devices?.[entry.device_id]?.area_id) || undefined;
 }
 
-/** The update entities one group holds, in no particular order. */
-export function groupEntities(hass: HomeAssistant, group: GroupConfig): string[] {
+/** A group's listed entities as objects, those with no entity picked yet left out. */
+export function listed(source: SourceConfig): EntityConfig[] {
+    return (source.entities ?? [])
+        .map((item) => (typeof item === "string" ? { entity: item } : item))
+        .filter((item): item is EntityConfig => !!item?.entity);
+}
+
+/** The entities one group of a normalized configuration holds, in no particular order. */
+export function groupEntities(hass: HomeAssistant, group: SourceConfig): string[] {
+    if (group.entities !== undefined) {
+        return listed(group)
+            .map((item) => item.entity)
+            .filter((id) => kindOf(id) !== undefined && hass.states[id] !== undefined);
+    }
     const exclude = new Set(group.exclude ?? []);
-    const chosen = group.entities?.length
-        ? group.entities.filter((id) => kindOf(id) !== undefined && hass.states[id] !== undefined)
-        : updateEntities(hass).filter((id) => {
-              if (group.integration && hass.entities?.[id]?.platform !== group.integration) {
-                  return false;
-              }
-              const area = areaOf(hass, id);
-              if (group.areas?.length && (!area || !group.areas.includes(area))) {
-                  return false;
-              }
-              return !(area && group.exclude_areas?.includes(area));
-          });
-    return chosen.filter((id) => !exclude.has(id));
+    return updateEntities(hass).filter((id) => {
+        if (exclude.has(id) || (group.integration && hass.entities?.[id]?.platform !== group.integration)) {
+            return false;
+        }
+        const area = areaOf(hass, id);
+        if (group.areas?.length && (!area || !group.areas.includes(area))) {
+            return false;
+        }
+        return !(area && group.exclude_areas?.includes(area));
+    });
+}
+
+const FILTER_KEYS = ["integration", "areas", "exclude_areas", "exclude"] as const;
+const ATTRIBUTE_KEYS = ["list_attribute", "reason_attribute", "age_attribute", "age_days", "reported_attribute"] as const;
+
+/** Which of a row's attributes mean something for an entity of each kind, by what its row shows. */
+export const ATTRIBUTES_BY_KIND: Record<RowKind, readonly (keyof RowAttributes)[]> = {
+    update: ["age_attribute", "age_days", "reported_attribute"],
+    count: ["list_attribute", "age_attribute", "age_days", "reported_attribute"],
+    problem: ["reason_attribute", "reported_attribute"],
+};
+
+/**
+ * A configuration in today's shape, which reads the same. A group that lists its entities gets them as objects, each with
+ * its name and the attributes its row reads, from the old card-wide `names` and the group's shared attributes. The filters
+ * such a group ignored go, and its `exclude` leaves its entities out of the list. A group of filters gets the card-wide names
+ * as its own, as it may hold any of their entities.
+ */
+export function normalizeConfig(config: UpdatesCardConfig): UpdatesCardConfig {
+    const { names: old, ...rest } = config;
+    const valid = (names: NameConfig[] | undefined) => (names ?? []).filter((n) => n?.entity && n.name);
+    const cardNames = valid(old);
+    const groups = config.groups?.length || cardNames.length ? groupConfigs(config) : undefined;
+    return { ...rest, ...(groups ? { groups: groups.map((group) => normalizeGroup(group, cardNames, valid(group.names))) } : {}) };
+}
+
+function normalizeGroup(group: GroupConfig, cardNames: NameConfig[], groupNames: NameConfig[]): GroupConfig {
+    const names = new Map([...cardNames, ...groupNames].map((n) => [n.entity, n.name]));
+    if (!group.entities) {
+        const rest = { ...group };
+        delete rest.entities;
+        return cardNames.length ? { ...rest, names: [...names].map(([entity, name]) => ({ entity, name })) } : rest;
+    }
+    const exclude = new Set(group.exclude ?? []);
+    const entities = group.entities
+        .map((item): EntityConfig => (typeof item === "string" ? { entity: item } : { ...item, entity: item?.entity ?? "" }))
+        .filter((item) => !exclude.has(item.entity))
+        .map((item) => {
+            const kind = kindOf(item.entity);
+            const shared = Object.fromEntries((kind ? ATTRIBUTES_BY_KIND[kind] : []).map((key) => [key, item[key] ?? group[key]]));
+            const merged = { ...item, name: item.name ?? names.get(item.entity), ...shared };
+            return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== undefined)) as unknown as EntityConfig;
+        });
+    const rest: GroupConfig = { ...group, entities };
+    for (const key of [...FILTER_KEYS, ...ATTRIBUTE_KEYS, "names"] as const) {
+        delete rest[key];
+    }
+    return rest;
 }
 
 /** The groups as configured, or every update entity in one group without a name. */
@@ -99,12 +168,12 @@ export function deviceCounts(hass: HomeAssistant): Map<string, DeviceCounts> {
 
 /**
  * How a row is named and what of its entity it reads: the user's own name for it, whether its device has another entity
- * in the same group, and the group's list, reason and age attributes.
+ * in the same group, and its list, reason, age and report attributes.
  */
 export interface RowOptions {
     name?: string;
     deviceShared?: boolean;
-    group?: GroupConfig;
+    attributes?: RowAttributes;
 }
 
 /**
@@ -146,7 +215,7 @@ export function rowOf(hass: HomeAssistant, entityId: string, counts: Map<string,
     const others = count ? count.states - 1 : 0;
     const othersDown = count ? count.down - (isDown(state) ? 1 : 0) : 0;
     const unreachable = state.state === "unavailable" || (others > 0 && othersDown === others);
-    const group = options.group;
+    const group = options.attributes;
     const age = group?.age_attribute ? Number(attributes[group.age_attribute]) : NaN;
     const old = group?.age_days ? age >= group.age_days : false;
     const stamp = group?.reported_attribute ? attributes[group.reported_attribute] : undefined;
@@ -199,16 +268,26 @@ function versionText(value: unknown): string {
 }
 
 /**
- * The groups with their rows, sorted by name in the viewer's language. A problem sensor has a row only while it is on.
+ * A normalized configuration's groups with their rows, sorted by name in the viewer's language. A problem sensor has a row only while it is on.
  * Whether a device has more than one entity in a group counts those that are off too, so a row's name doesn't change
  * as one comes and goes.
  */
 export function groupsOf(hass: HomeAssistant, config: UpdatesCardConfig, language: string): Group[] {
     const counts = deviceCounts(hass);
     const collator = new Intl.Collator(language);
-    const names = new Map((config.names ?? []).filter((entry) => entry?.entity && entry.name).map((entry) => [entry.entity, entry.name]));
     return groupConfigs(config).map((group, index) => {
         const entities = groupEntities(hass, group);
+        const items = new Map(listed(group).map((item) => [item.entity, item]));
+        const names = new Map((group.names ?? []).map((entry) => [entry?.entity, entry?.name]));
+        // A filter group's rows read the attributes older configurations gave the whole group.
+        const options = (id: string): RowOptions => {
+            const item = items.get(id);
+            return {
+                name: item?.name ?? names.get(id),
+                deviceShared: shared(id),
+                attributes: group.entities !== undefined ? item : group,
+            };
+        };
         const perDevice = new Map<string, number>();
         for (const id of entities) {
             const device = hass.entities?.[id]?.device_id;
@@ -221,7 +300,7 @@ export function groupsOf(hass: HomeAssistant, config: UpdatesCardConfig, languag
             key: String(index),
             name: group.name || undefined,
             rows: entities
-                .map((id) => rowOf(hass, id, counts, { name: names.get(id), deviceShared: shared(id), group }))
+                .map((id) => rowOf(hass, id, counts, options(id)))
                 .filter((row): row is Row => row !== undefined && (row.kind !== "problem" || row.pending))
                 .sort((a, b) => collator.compare(a.name, b.name)),
             entities,

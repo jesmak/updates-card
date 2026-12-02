@@ -3,32 +3,55 @@ import type { LovelaceCardConfig } from "./hass";
 import type { RowStepConfig } from "./rows";
 
 /**
- * Which entities a group holds. With `entities`, exactly those, which may also be sensors that count waiting updates and
- * binary sensors that tell of a problem. Otherwise every update entity that matches the filters given: of the
- * integration, in one of the areas, in none of the excluded areas. `exclude` leaves out single entities in either case.
+ * One entity a group lists, with what its row reads from it. A count sensor's list and age, a problem sensor's
+ * reason, and for any row when its source last reported.
  */
-export interface GroupConfig {
+export interface EntityConfig {
+    entity: string;
+    /** The row's name, instead of the one the card gives it. */
     name?: string;
-    integration?: string;
-    areas?: string[];
-    exclude_areas?: string[];
-    entities?: string[];
-    exclude?: string[];
     /** The attribute of a count sensor that lists what waits. */
     list_attribute?: string;
     /** The attribute of a problem sensor that tells what the problem is, as a text or a list of them. */
     reason_attribute?: string;
-    /** The attribute that tells how many days the oldest update has waited, and from how many days on that is too long. */
+    /**
+     * The attribute of an update entity or a count sensor that tells how many days the oldest update has waited, and from how many
+     * days on that is too long.
+     */
     age_attribute?: string;
     age_days?: number;
     /** The attribute that tells when the entity's source last reported, as a date and time. */
     reported_attribute?: string;
 }
 
+/** The attributes an entity's row reads, which older configurations gave a whole group. */
+export type RowAttributes = Omit<EntityConfig, "entity" | "name">;
+
+/**
+ * Where a group's rows come from. With `entities`, exactly those, which may also be
+ * sensors that count waiting updates and binary sensors that tell of a problem. Otherwise every update entity that matches
+ * the filters given: of the integration, in one of the areas, in none of the excluded areas, none of `exclude`, with
+ * `names` for their rows.
+ */
+export interface SourceConfig {
+    integration?: string;
+    areas?: string[];
+    exclude_areas?: string[];
+    exclude?: string[];
+    names?: NameConfig[];
+    /** A plain entity id is still read, as older configurations list them so. */
+    entities?: (string | EntityConfig)[];
+}
+
 /** A name of the user's own for one entity's row, instead of the one the card gives it. */
 export interface NameConfig {
     entity: string;
     name: string;
+}
+
+/** A group: its heading, and its source. Older configurations gave it the row attributes for all its entities. */
+export interface GroupConfig extends SourceConfig, RowAttributes {
+    name?: string;
 }
 
 /** A Home Assistant action, as the frontend's `ui_action` selector writes it. */
@@ -46,6 +69,7 @@ export interface UpdatesCardConfig extends LovelaceCardConfig, RowStepConfig, Sc
     title?: string;
     /** Without groups, every update entity in one group without a name. */
     groups?: GroupConfig[];
+    /** Where older configurations gave the names of every group's rows. */
     names?: NameConfig[];
     /** What "update all" does, such as a script that installs one device after another. Without it, there is no such button. */
     install_action?: ActionConfig;

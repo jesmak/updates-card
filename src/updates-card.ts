@@ -21,7 +21,7 @@ import { gridMinRows, heightCardSize, heightStyle, validHeight } from "./height"
 import { browserLanguage, translate } from "./localize/localize";
 import { drawnScale, fillLimit, filledHeight, filledStyle, heldSpare, spareRoom, validRowStep } from "./rows";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
-import { bunchesOf, groupsOf, scriptOf, statusOf } from "./updates";
+import { bunchesOf, groupsOf, normalizeConfig, scriptOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
 
 console.info(
@@ -48,6 +48,12 @@ registry.customCards.push({
     preview: true,
 });
 
+/** A line under the check while nothing waits. One for a row under its group's line is muted. */
+interface IdleLine {
+    icon: string;
+    text: string;
+    sub?: boolean;
+}
 /** The status line under the title, which a card with no title shows in the title's place instead. */
 const STATUS_LINE_PX = 19;
 
@@ -235,7 +241,8 @@ export class UpdatesCard extends LitElement {
         if (
             !config ||
             (config.groups !== undefined && !Array.isArray(config.groups)) ||
-            (config.names !== undefined && !Array.isArray(config.names))
+            (config.names !== undefined && !Array.isArray(config.names)) ||
+            (config.groups ?? []).some((group) => group?.entities != null && !Array.isArray(group.entities))
         ) {
             throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
         }
@@ -248,7 +255,7 @@ export class UpdatesCard extends LitElement {
         if (!validScrollIndicator(config)) {
             throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
         }
-        this.config = { ...config };
+        this.config = normalizeConfig(config);
     }
 
     public getCardSize(): number {
@@ -763,8 +770,8 @@ export class UpdatesCard extends LitElement {
     /**
      * The room a card held to a set height has under its one shut line: a check, and a line for each named group with
      * devices, with how many are up to date and how many out of reach. The groups without a name share a line when a named
-     * group has one too. When no group with devices has a name, each row that tells when it last reported has a line of
-     * its own instead, saying so. More lines than fit scroll.
+     * group has one too. Each row that tells when it last reported has a line of its own under its group's, saying so, or
+     * in place of them when no group with devices has a name. More lines than fit scroll.
      */
     private idle(): TemplateResult {
         const groups = this.groupList.filter((group) => group.rows.length > 0);
@@ -777,19 +784,23 @@ export class UpdatesCard extends LitElement {
                     .map((row) => [row.entity_id, row] as const),
             ).values(),
         ];
+        const reports = (rows: Row[], sub: boolean) =>
+            rows.filter((row) => row.reported !== undefined).map((row) => this.rowLine(row, sub));
         const named = groups.some((group) => group.name);
         const lines = named
             ? [
-                  ...groups.filter((group) => group.name).map((group) => this.groupLine(group.name, group.rows)),
-                  ...(unnamed.length > 0 ? [this.groupLine(undefined, unnamed)] : []),
+                  ...groups
+                      .filter((group) => group.name)
+                      .flatMap((group) => [this.groupLine(group.name, group.rows), ...reports(group.rows, true)]),
+                  ...(unnamed.length > 0 ? [this.groupLine(undefined, unnamed), ...reports(unnamed, true)] : []),
               ]
-            : unnamed.filter((row) => row.reported !== undefined).map((row) => this.rowLine(row, row.reported!));
+            : reports(unnamed, false);
         return html`<div class="idle">
             <ha-icon class="idle-icon ${this.largeCheck ? "large" : ""}" icon="mdi:check-circle-outline"></ha-icon>
             <div class="idle-lines">
                 ${lines.map(
-                    ({ icon, text }) =>
-                        html`<div class="idle-line">
+                    ({ icon, text, sub }) =>
+                        html`<div class="idle-line ${sub ? "sub" : ""}">
                             <ha-icon icon=${icon}></ha-icon>
                             <span title=${text}>${text}</span>
                         </div>`,
@@ -799,7 +810,7 @@ export class UpdatesCard extends LitElement {
     }
 
     /** A line under the check for a group, or for the groups without a name together: how many are up to date and out of reach. */
-    private groupLine(name: string | undefined, rows: Row[]): { icon: string; text: string } {
+    private groupLine(name: string | undefined, rows: Row[]): IdleLine {
         const unreachable = rows.filter((r) => r.unreachable).length;
         const current = rows.length - unreachable;
         const text = [
@@ -812,16 +823,16 @@ export class UpdatesCard extends LitElement {
         return { icon: unreachable > 0 ? "mdi:lan-disconnect" : "mdi:check", text };
     }
 
-    /** A line under the check for one row: when it last reported, and whether it is out of reach. */
-    private rowLine(row: Row, reported: number): { icon: string; text: string } {
+    /** A line under the check for one row: when it last reported, and whether it is out of reach. Under its group's line, it is muted. */
+    private rowLine(row: Row, sub: boolean): IdleLine {
         const text = [
             row.name,
             row.unreachable ? this.text("status.unreachable") : "",
-            this.text("common.reported", { time: this.ago(reported) }),
+            this.text("common.reported", { time: this.ago(row.reported!) }),
         ]
             .filter(Boolean)
             .join(" · ");
-        return { icon: row.unreachable ? "mdi:lan-disconnect" : "mdi:check", text };
+        return { icon: row.unreachable ? "mdi:lan-disconnect" : "mdi:check", text, sub };
     }
 
     /** How long ago a moment was, in minutes, hours or days, in the viewer's language. */
@@ -911,7 +922,7 @@ export class UpdatesCard extends LitElement {
                     <span class="name">${bunch.software}<span class="count">${bunch.rows.length}</span></span>
                     ${this.versions(bunch.from, bunch.latest)}
                 </span>
-                <span class="end">${pill}</span>
+                ${pill === nothing ? nothing : html`<span class="end">${pill}</span>`}
             </button>
             ${this.fold(isOpen, html`<div class="grp-body">${keyed(bunch.rows, (r) => this.waitingRow(byId.get(r.entity_id)!, busy))}</div>`)}
         `;
@@ -927,6 +938,22 @@ export class UpdatesCard extends LitElement {
         }
         const offerInstall = row.canInstall && !row.unreachable && !this.running && (status === "pending" || status === "failed");
         const label = this.text("common.install", { name: row.name });
+        // Without a button or a pill there is no slot for one, whose gap would set the version apart from the other rows'.
+        let end: TemplateResult | typeof nothing = nothing;
+        if (offerInstall) {
+            end = html`<button
+                class="install"
+                ?disabled=${busy}
+                title=${label}
+                aria-label=${label}
+                @click=${(e: Event) => this.install(e, row)}
+            >
+                <ha-icon icon="mdi:arrow-up"></ha-icon>
+            </button>`;
+        } else if (status === "running" || status === "done" || status === "failed") {
+            // A failed row that can't be tried again, as its device is away, says so where its button would be.
+            end = this.pill(status);
+        }
         return html`
             <div
                 class="row ${status === "waiting" ? "muted" : ""}"
@@ -939,24 +966,7 @@ export class UpdatesCard extends LitElement {
                     <div class="name">${row.name}</div>
                     ${this.versions(row.installed, row.latest, row.old)}
                 </div>
-                <div class="end">
-                    ${
-                        offerInstall
-                            ? html`<button
-                                  class="install"
-                                  ?disabled=${busy}
-                                  title=${label}
-                                  aria-label=${label}
-                                  @click=${(e: Event) => this.install(e, row)}
-                              >
-                                  <ha-icon icon="mdi:arrow-up"></ha-icon>
-                              </button>`
-                            : // A failed row that can't be tried again, as its device is away, says so where its button would be.
-                              status === "running" || status === "done" || status === "failed"
-                              ? this.pill(status)
-                              : nothing
-                    }
-                </div>
+                ${end === nothing ? nothing : html`<div class="end">${end}</div>`}
             </div>
             ${status === "failed" ? html`<div class="errline">${install?.error || this.text("common.not_installed", { version: row.installed })}</div>` : nothing}
         `;
@@ -1777,6 +1787,16 @@ export class UpdatesCard extends LitElement {
                     text-align: end;
                 }
 
+                /*
+                 * With install buttons in the list, shut bunches' too, the rows without one keep its 30 px and the gap free,
+                 * so every version ends at the same line. A pill is as wide as its text, so its row keeps none.
+                 */
+                .beside:has(.list .install) .row:not(.sib, :has(> .end)),
+                .beside:has(.list .install) .sum:not(:has(> .end)),
+                .beside:has(.list .install) .row.sib:has(> .end > .ver) {
+                    padding-right: 52px;
+                }
+
                 /* Measuring: each name at its longest word, never broken inside one, beside its whole version. */
                 .measuring .row:not(.sib) > .info > .name,
                 .measuring .sum > .info > .name {
@@ -1864,6 +1884,10 @@ export class UpdatesCard extends LitElement {
 
                 .idle-line ha-icon {
                     flex: none;
+                }
+
+                .idle-line.sub {
+                    color: var(--secondary-text-color);
                 }
 
                 .idle-line span {

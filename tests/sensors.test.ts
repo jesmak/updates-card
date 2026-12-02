@@ -4,7 +4,7 @@ import type { HomeAssistant } from "../src/hass";
 import "../src/updates-card";
 import type { UpdatesCard } from "../src/updates-card";
 import type { GroupConfig, UpdatesCardConfig } from "../src/types";
-import { bunchesOf, groupEntities, groupsOf } from "../src/updates";
+import { bunchesOf, groupEntities, groupsOf, normalizeConfig } from "../src/updates";
 import { fakeHass } from "./fixtures";
 
 /**
@@ -55,13 +55,18 @@ function servers(patch: { web?: string; media?: string; webProblem?: string; med
     return hass;
 }
 
+const COUNT = { list_attribute: "list", age_attribute: "oldest_days", age_days: 30 };
+const PROBLEM = { reason_attribute: "reasons" };
+
 const GROUP: GroupConfig = {
     name: "Servers",
-    entities: ["update.web_os", "sensor.web_packages", "binary_sensor.web_problem", "sensor.media_packages", "binary_sensor.media_problem"],
-    list_attribute: "list",
-    reason_attribute: "reasons",
-    age_attribute: "oldest_days",
-    age_days: 30,
+    entities: [
+        "update.web_os",
+        { entity: "sensor.web_packages", ...COUNT },
+        { entity: "binary_sensor.web_problem", ...PROBLEM },
+        { entity: "sensor.media_packages", ...COUNT },
+        { entity: "binary_sensor.media_problem", ...PROBLEM },
+    ],
 };
 
 describe("count and problem sensors", () => {
@@ -89,7 +94,7 @@ describe("count and problem sensors", () => {
             { entity: "update.web_os", name: "Web server OS" },
             { entity: "sensor.web_packages", name: "Web packages" },
         ];
-        const [group] = groupsOf(servers(), { type: "custom:updates-card", groups: [GROUP], names }, "en");
+        const [group] = groupsOf(servers(), normalizeConfig({ type: "custom:updates-card", groups: [GROUP], names }), "en");
         expect(group.rows.map((r) => r.name)).toContain("Web server OS");
         expect(group.rows.map((r) => r.name)).toContain("Web packages");
     });
@@ -132,7 +137,7 @@ describe("count and problem sensors", () => {
         hass.entities!["sensor.third"] = { entity_id: "sensor.third", platform: "mqtt" };
         const ids = ["sensor.web_packages", "sensor.media_packages", "sensor.third"];
         const names = ids.map((entity) => ({ entity, name: "Server" }));
-        const [group] = groupsOf(hass, { type: "custom:updates-card", groups: [{ entities: ids }], names }, "en");
+        const [group] = groupsOf(hass, normalizeConfig({ type: "custom:updates-card", groups: [{ entities: ids }], names }), "en");
         expect(group.rows.filter((r) => r.pending)).toHaveLength(3);
         expect(bunchesOf(group.rows).bunches).toHaveLength(0);
     });
@@ -179,7 +184,7 @@ describe("updates-card with count and problem sensors", () => {
     it("offers Update all only when a waiting row can be installed", async () => {
         const hass = servers();
         const element = await card(hass, {
-            groups: [{ ...GROUP, entities: ["sensor.web_packages", "binary_sensor.media_problem"] }],
+            groups: [{ ...GROUP, entities: [GROUP.entities![1]!, GROUP.entities![4]!] }],
             install_action: { action: "perform-action", perform_action: "script.update_all" },
         });
         expect(all(element, ".action")).toHaveLength(0);
@@ -188,7 +193,7 @@ describe("updates-card with count and problem sensors", () => {
     it("notices a problem sensor turning on, though it had no row while off", async () => {
         // The problem sensor's device has no row in the group, so it isn't watched as a row's sibling either.
         const hass = servers({ mediaProblem: "off", web: "0" });
-        const element = await card(hass, { groups: [{ ...GROUP, entities: ["sensor.web_packages", "binary_sensor.media_problem"] }] });
+        const element = await card(hass, { groups: [{ ...GROUP, entities: [GROUP.entities![1]!, GROUP.entities![4]!] }] });
         expect(text(all(element, ".hd-sub")[0])).toBe("All up to date");
         // Only the states change, as when Home Assistant hands over a state change, so only the watched entities let it through.
         const problem = hass.states["binary_sensor.media_problem"]!;
@@ -232,6 +237,13 @@ describe("updates-card with count and problem sensors", () => {
         ]);
     });
 
+    it("held with nothing waiting, gives a named group's rows that tell when they reported muted lines under the group's", async () => {
+        const hass = reporting(new Date(Date.now() - 2.5 * 3_600_000).toISOString(), undefined);
+        const element = await card(hass, { groups: [{ ...REPORTING, name: "Servers" }], height: 300 });
+        expect(all(element, ".idle-line").map(text)).toEqual(["Servers · 3 up to date", "Web server · reported 2 hours ago"]);
+        expect(all(element, ".idle-line.sub").map(text)).toEqual(["Web server · reported 2 hours ago"]);
+    });
+
     it("moves the time since a report on by itself while nothing else changes, and stops its clock when taken off the page", async () => {
         vi.useFakeTimers({ now: Date.parse("2026-10-22T12:00:00Z"), toFake: ["Date", "setInterval", "clearInterval"] });
         try {
@@ -265,4 +277,6 @@ function reporting(web: unknown, media: unknown): HomeAssistant {
     return hass;
 }
 
-const REPORTING: GroupConfig = { ...GROUP, name: undefined, reported_attribute: "reported" };
+const REPORTING: GroupConfig = {
+    entities: GROUP.entities!.map((item) => ({ ...(typeof item === "string" ? { entity: item } : item), reported_attribute: "reported" })),
+};

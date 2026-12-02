@@ -1,4 +1,4 @@
-/*! updates-card 1.2.0 | MIT License */
+/*! updates-card 1.3.0 | MIT License */
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
 var __decorateClass = (decorators, target, key, kind) => {
@@ -711,7 +711,7 @@ var c4 = e5(class extends i5 {
 });
 
 // src/const.ts
-var CARD_VERSION = "1.2.0";
+var CARD_VERSION = "1.3.0";
 var DEFAULT_SCROLL_INDICATOR = "both";
 var FEATURE_INSTALL = 1;
 var BUNCH_MIN = 3;
@@ -897,34 +897,57 @@ var en_default = {
   },
   editor: {
     title: "Title",
+    kind_filter: "Automatic",
+    kind_filter_helper: "Updates by integration and area, new ones are included by themselves",
+    kind_list: "Chosen entities",
+    kind_list_helper: "Only the entities you add, count and problem sensors too",
     groups: "Groups",
-    name: "Name",
-    name_helper: "Shown above the group. Leave empty for a group without a heading.",
+    groups_none: "No groups, so every update entity is shown",
+    group_add: "Add group",
+    group_cancel: "Cancel",
+    group_unnamed: "Group {number}",
+    group_name: "Name",
+    group_name_helper: "Shown above the group. Leave empty for a group without a heading.",
+    summary_all: "Every update entity",
+    summary_areas_one: "{count} area",
+    summary_areas_other: "{count} areas",
+    summary_exclude_areas_one: "{count} area left out",
+    summary_exclude_areas_other: "{count} areas left out",
+    move_up: "Move up",
+    move_down: "Move down",
+    remove: "Remove",
     integration: "Integration",
     integration_helper: "Only update entities of this integration.",
     areas: "Areas",
     areas_helper: "Only update entities in these areas, by the entity's own area or its device's.",
     exclude_areas: "Excluded areas",
     exclude_areas_helper: "No update entities from these areas.",
-    entities: "Entities",
-    entities_helper: "Exactly these entities, instead of the integration and areas above. Besides update entities, a sensor that counts waiting updates, or a problem sensor, shown only while on.",
     exclude: "Excluded entities",
-    exclude_helper: "Entities never shown in this group.",
+    exclude_helper: "Update entities never shown here.",
+    entities: "Entities",
+    entities_none: "No entities",
+    entities_one: "{count} entity",
+    entities_other: "{count} entities",
+    entity_add: "Add entity",
+    entity_new: "New entity",
+    entity: "Entity",
+    entity_helper: "An update entity, a sensor that counts waiting updates, or a problem sensor, shown only while on.",
+    entity_name: "Name",
+    entity_name_helper: "Shown instead of the name the card gives the row.",
     list_attribute: "List attribute",
-    list_attribute_helper: "The attribute of a count sensor that lists what waits, shown when its row is opened.",
+    list_attribute_helper: "The attribute that lists what waits, shown when the row is opened.",
     reason_attribute: "Reason attribute",
-    reason_attribute_helper: "The attribute of a problem sensor that tells what the problem is.",
+    reason_attribute_helper: "The attribute that tells what the problem is.",
     age_attribute: "Age attribute",
     age_attribute_helper: "The attribute that tells how many days the oldest update has waited.",
     age_days: "Too old after days",
     age_days_helper: "From this many days on, the row's value is shown in orange.",
     reported_attribute: "Reported attribute",
-    reported_attribute_helper: "The attribute that tells when the entity's source last reported, shown under the check when nothing waits and no group has a name.",
+    reported_attribute_helper: "The attribute that tells when the entity's source last reported, shown under the check when nothing waits.",
     names: "Names",
+    names_helper: "Names of your own for this group's rows.",
     names_entity: "Entity",
-    names_entity_helper: "The entity whose row gets this name.",
     names_name: "Name",
-    names_name_helper: "Shown instead of the name the card gives the row.",
     install_action: "Update all",
     install_action_helper: "What the Update all button does, such as a script that updates one device after another. Without it, there is no such button.",
     row_step: "Rounding in a sections view",
@@ -978,34 +1001,57 @@ var fi_default = {
   },
   editor: {
     title: "Otsikko",
+    kind_filter: "Automaattinen",
+    kind_filter_helper: "P\xE4ivitykset integraation ja alueen mukaan, uudet tulevat mukaan itsest\xE4\xE4n",
+    kind_list: "Valitut entiteetit",
+    kind_list_helper: "Vain itse lis\xE4\xE4m\xE4si entiteetit, my\xF6s laskuri- ja ongelmasensorit",
     groups: "Ryhm\xE4t",
-    name: "Nimi",
-    name_helper: "N\xE4ytet\xE4\xE4n ryhm\xE4n yl\xE4puolella. J\xE4t\xE4 tyhj\xE4ksi, jos ryhm\xE4 ei tarvitse otsikkoa.",
+    groups_none: "Ei ryhmi\xE4, joten kaikki p\xE4ivitysentiteetit n\xE4ytet\xE4\xE4n",
+    group_add: "Lis\xE4\xE4 ryhm\xE4",
+    group_cancel: "Peruuta",
+    group_unnamed: "Ryhm\xE4 {number}",
+    group_name: "Nimi",
+    group_name_helper: "N\xE4ytet\xE4\xE4n ryhm\xE4n yl\xE4puolella. J\xE4t\xE4 tyhj\xE4ksi, jos ryhm\xE4 ei tarvitse otsikkoa.",
+    summary_all: "Kaikki p\xE4ivitysentiteetit",
+    summary_areas_one: "{count} alue",
+    summary_areas_other: "{count} aluetta",
+    summary_exclude_areas_one: "{count} alue pois",
+    summary_exclude_areas_other: "{count} aluetta pois",
+    move_up: "Siirr\xE4 yl\xF6s",
+    move_down: "Siirr\xE4 alas",
+    remove: "Poista",
     integration: "Integraatio",
     integration_helper: "Vain t\xE4m\xE4n integraation p\xE4ivitysentiteetit.",
     areas: "Alueet",
     areas_helper: "Vain n\xE4iden alueiden p\xE4ivitysentiteetit, entiteetin oman tai sen laitteen alueen mukaan.",
     exclude_areas: "Pois j\xE4tett\xE4v\xE4t alueet",
     exclude_areas_helper: "Ei p\xE4ivitysentiteettej\xE4 n\xE4ilt\xE4 alueilta.",
-    entities: "Entiteetit",
-    entities_helper: "Juuri n\xE4m\xE4 entiteetit, yll\xE4 olevan integraation ja alueiden sijaan. P\xE4ivitysentiteettien lis\xE4ksi odottavia p\xE4ivityksi\xE4 laskeva sensori tai ongelmasensori, joka n\xE4ytet\xE4\xE4n vain p\xE4\xE4ll\xE4 ollessaan.",
     exclude: "Pois j\xE4tett\xE4v\xE4t entiteetit",
-    exclude_helper: "Entiteetit, joita ei koskaan n\xE4ytet\xE4 t\xE4ss\xE4 ryhm\xE4ss\xE4.",
+    exclude_helper: "P\xE4ivitysentiteetit, joita ei koskaan n\xE4ytet\xE4 t\xE4ss\xE4.",
+    entities: "Entiteetit",
+    entities_none: "Ei entiteettej\xE4",
+    entities_one: "{count} entiteetti",
+    entities_other: "{count} entiteetti\xE4",
+    entity_add: "Lis\xE4\xE4 entiteetti",
+    entity_new: "Uusi entiteetti",
+    entity: "Entiteetti",
+    entity_helper: "P\xE4ivitysentiteetti, odottavia p\xE4ivityksi\xE4 laskeva sensori tai ongelmasensori, joka n\xE4ytet\xE4\xE4n vain p\xE4\xE4ll\xE4 ollessaan.",
+    entity_name: "Nimi",
+    entity_name_helper: "N\xE4ytet\xE4\xE4n kortin antaman nimen sijaan.",
     list_attribute: "Luettelon attribuutti",
-    list_attribute_helper: "Lukusensorin attribuutti, joka luettelee odottavat p\xE4ivitykset. Luettelo n\xE4ytet\xE4\xE4n, kun rivi avataan.",
+    list_attribute_helper: "Attribuutti, joka luettelee odottavat p\xE4ivitykset. Luettelo n\xE4ytet\xE4\xE4n, kun rivi avataan.",
     reason_attribute: "Syyn attribuutti",
-    reason_attribute_helper: "Ongelmasensorin attribuutti, joka kertoo ongelman syyn.",
+    reason_attribute_helper: "Attribuutti, joka kertoo ongelman syyn.",
     age_attribute: "I\xE4n attribuutti",
     age_attribute_helper: "Attribuutti, joka kertoo, montako p\xE4iv\xE4\xE4 vanhin p\xE4ivitys on odottanut.",
     age_days: "Liian vanha, p\xE4iv\xE4\xE4",
     age_days_helper: "N\xE4in monesta p\xE4iv\xE4st\xE4 alkaen rivin lukema n\xE4ytet\xE4\xE4n oranssina.",
     reported_attribute: "Raportointiajan attribuutti",
-    reported_attribute_helper: "Attribuutti, joka kertoo, milloin entiteetin l\xE4hde viimeksi raportoi. N\xE4ytet\xE4\xE4n valintamerkin alla, kun mik\xE4\xE4n ei odota eik\xE4 ryhmill\xE4 ole nimi\xE4.",
+    reported_attribute_helper: "Attribuutti, joka kertoo, milloin entiteetin l\xE4hde viimeksi raportoi. N\xE4ytet\xE4\xE4n valintamerkin alla, kun mik\xE4\xE4n ei odota.",
     names: "Nimet",
+    names_helper: "Omat nimet t\xE4m\xE4n ryhm\xE4n riveille.",
     names_entity: "Entiteetti",
-    names_entity_helper: "Entiteetti, jonka rivi saa t\xE4m\xE4n nimen.",
     names_name: "Nimi",
-    names_name_helper: "N\xE4ytet\xE4\xE4n kortin antaman nimen sijaan.",
     install_action: "P\xE4ivit\xE4 kaikki",
     install_action_helper: "Mit\xE4 P\xE4ivit\xE4 kaikki -painike tekee, esimerkiksi skripti, joka p\xE4ivitt\xE4\xE4 laitteet yksi kerrallaan. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, P\xE4ivit\xE4 kaikki -painiketta ei n\xE4ytet\xE4.",
     row_step: "Py\xF6ristys osioihin jaetussa n\xE4kym\xE4ss\xE4",
@@ -1176,10 +1222,16 @@ function areaOf(hass, entityId) {
   }
   return entry?.device_id && hass.devices?.[entry.device_id]?.area_id || void 0;
 }
+function listed(source) {
+  return (source.entities ?? []).map((item) => typeof item === "string" ? { entity: item } : item).filter((item) => !!item?.entity);
+}
 function groupEntities(hass, group) {
+  if (group.entities !== void 0) {
+    return listed(group).map((item) => item.entity).filter((id) => kindOf(id) !== void 0 && hass.states[id] !== void 0);
+  }
   const exclude = new Set(group.exclude ?? []);
-  const chosen = group.entities?.length ? group.entities.filter((id) => kindOf(id) !== void 0 && hass.states[id] !== void 0) : updateEntities(hass).filter((id) => {
-    if (group.integration && hass.entities?.[id]?.platform !== group.integration) {
+  return updateEntities(hass).filter((id) => {
+    if (exclude.has(id) || group.integration && hass.entities?.[id]?.platform !== group.integration) {
       return false;
     }
     const area = areaOf(hass, id);
@@ -1188,7 +1240,40 @@ function groupEntities(hass, group) {
     }
     return !(area && group.exclude_areas?.includes(area));
   });
-  return chosen.filter((id) => !exclude.has(id));
+}
+var FILTER_KEYS = ["integration", "areas", "exclude_areas", "exclude"];
+var ATTRIBUTE_KEYS = ["list_attribute", "reason_attribute", "age_attribute", "age_days", "reported_attribute"];
+var ATTRIBUTES_BY_KIND = {
+  update: ["age_attribute", "age_days", "reported_attribute"],
+  count: ["list_attribute", "age_attribute", "age_days", "reported_attribute"],
+  problem: ["reason_attribute", "reported_attribute"]
+};
+function normalizeConfig(config) {
+  const { names: old, ...rest } = config;
+  const valid = (names) => (names ?? []).filter((n5) => n5?.entity && n5.name);
+  const cardNames = valid(old);
+  const groups = config.groups?.length || cardNames.length ? groupConfigs(config) : void 0;
+  return { ...rest, ...groups ? { groups: groups.map((group) => normalizeGroup(group, cardNames, valid(group.names))) } : {} };
+}
+function normalizeGroup(group, cardNames, groupNames) {
+  const names = new Map([...cardNames, ...groupNames].map((n5) => [n5.entity, n5.name]));
+  if (!group.entities) {
+    const rest2 = { ...group };
+    delete rest2.entities;
+    return cardNames.length ? { ...rest2, names: [...names].map(([entity, name]) => ({ entity, name })) } : rest2;
+  }
+  const exclude = new Set(group.exclude ?? []);
+  const entities = group.entities.map((item) => typeof item === "string" ? { entity: item } : { ...item, entity: item?.entity ?? "" }).filter((item) => !exclude.has(item.entity)).map((item) => {
+    const kind = kindOf(item.entity);
+    const shared = Object.fromEntries((kind ? ATTRIBUTES_BY_KIND[kind] : []).map((key) => [key, item[key] ?? group[key]]));
+    const merged = { ...item, name: item.name ?? names.get(item.entity), ...shared };
+    return Object.fromEntries(Object.entries(merged).filter(([, value]) => value !== void 0));
+  });
+  const rest = { ...group, entities };
+  for (const key of [...FILTER_KEYS, ...ATTRIBUTE_KEYS, "names"]) {
+    delete rest[key];
+  }
+  return rest;
 }
 function groupConfigs(config) {
   return config.groups?.length ? config.groups : [{}];
@@ -1235,15 +1320,15 @@ function rowOf(hass, entityId, counts, options = {}) {
   const others = count ? count.states - 1 : 0;
   const othersDown = count ? count.down - (isDown(state) ? 1 : 0) : 0;
   const unreachable = state.state === "unavailable" || others > 0 && othersDown === others;
-  const group = options.group;
+  const group = options.attributes;
   const age = group?.age_attribute ? Number(attributes[group.age_attribute]) : NaN;
   const old = group?.age_days ? age >= group.age_days : false;
   const stamp = group?.reported_attribute ? attributes[group.reported_attribute] : void 0;
   const reported = typeof stamp === "string" && !Number.isNaN(Date.parse(stamp)) ? Date.parse(stamp) : void 0;
   if (kind !== "update") {
     const attribute = kind === "count" ? group?.list_attribute : group?.reason_attribute;
-    const listed = attribute ? attributes[attribute] : void 0;
-    const items = Array.isArray(listed) ? listed.map(String) : typeof listed === "string" && listed ? [listed] : [];
+    const listed2 = attribute ? attributes[attribute] : void 0;
+    const items = Array.isArray(listed2) ? listed2.map(String) : typeof listed2 === "string" && listed2 ? [listed2] : [];
     const unit = attributes.unit_of_measurement;
     const pending = !unreachable && (kind === "count" ? Number(state.state) > 0 : state.state === "on");
     return {
@@ -1288,9 +1373,18 @@ function versionText(value) {
 function groupsOf(hass, config, language) {
   const counts = deviceCounts(hass);
   const collator = new Intl.Collator(language);
-  const names = new Map((config.names ?? []).filter((entry) => entry?.entity && entry.name).map((entry) => [entry.entity, entry.name]));
   return groupConfigs(config).map((group, index) => {
     const entities = groupEntities(hass, group);
+    const items = new Map(listed(group).map((item) => [item.entity, item]));
+    const names = new Map((group.names ?? []).map((entry) => [entry?.entity, entry?.name]));
+    const options = (id) => {
+      const item = items.get(id);
+      return {
+        name: item?.name ?? names.get(id),
+        deviceShared: shared(id),
+        attributes: group.entities !== void 0 ? item : group
+      };
+    };
     const perDevice = /* @__PURE__ */ new Map();
     for (const id of entities) {
       const device = hass.entities?.[id]?.device_id;
@@ -1302,7 +1396,7 @@ function groupsOf(hass, config, language) {
     return {
       key: String(index),
       name: group.name || void 0,
-      rows: entities.map((id) => rowOf(hass, id, counts, { name: names.get(id), deviceShared: shared(id), group })).filter((row) => row !== void 0 && (row.kind !== "problem" || row.pending)).sort((a3, b3) => collator.compare(a3.name, b3.name)),
+      rows: entities.map((id) => rowOf(hass, id, counts, options(id))).filter((row) => row !== void 0 && (row.kind !== "problem" || row.pending)).sort((a3, b3) => collator.compare(a3.name, b3.name)),
       entities
     };
   });
@@ -1361,94 +1455,333 @@ function statusOf(row, install, now) {
 
 // src/editor.ts
 var ROW_DOMAINS = ["update", "sensor", "binary_sensor"];
-function schema(hass, config, text) {
-  const field = (name, selector) => ({
-    label: text(`editor.${name}`),
-    description: text(`editor.${name}_helper`),
-    selector
-  });
-  return [
-    { name: "title", selector: { text: {} } },
-    {
-      name: "groups",
-      selector: {
-        object: {
-          multiple: true,
-          label_field: "name",
-          fields: {
-            name: field("name", { text: {} }),
-            integration: field("integration", {
-              select: { mode: "dropdown", options: updateIntegrations(hass) }
-            }),
-            areas: field("areas", { area: { multiple: true } }),
-            exclude_areas: field("exclude_areas", { area: { multiple: true } }),
-            entities: field("entities", { entity: { multiple: true, filter: { domain: ROW_DOMAINS } } }),
-            exclude: field("exclude", { entity: { multiple: true, filter: { domain: ROW_DOMAINS } } }),
-            list_attribute: field("list_attribute", { text: {} }),
-            reason_attribute: field("reason_attribute", { text: {} }),
-            age_attribute: field("age_attribute", { text: {} }),
-            age_days: field("age_days", { number: { min: 1, mode: "box" } }),
-            reported_attribute: field("reported_attribute", { text: {} })
-          }
-        }
-      }
-    },
-    {
-      name: "names",
-      selector: {
-        object: {
-          multiple: true,
-          label_field: "name",
-          fields: {
-            entity: field("names_entity", { entity: { filter: { domain: ROW_DOMAINS } } }),
-            name: field("names_name", { text: {} })
-          }
-        }
-      }
-    },
-    { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-    ...rowStepSchema(config, text),
-    ...scrollIndicatorSchema(text)
-  ];
+var FILTER_KEYS2 = ["integration", "areas", "exclude_areas", "exclude", "names"];
+var TYPED = ["title", "name", "list_attribute", "reason_attribute", "age_attribute", "reported_attribute"];
+var KIND_ICONS = { filter: "mdi:filter-outline", list: "mdi:format-list-bulleted" };
+var TYPING_MS = 350;
+var empty = (value) => value === void 0 || value === null || String(value).trim() === "" || Array.isArray(value) && value.length === 0;
+function tidy(value) {
+  return Object.fromEntries(Object.entries(value).filter(([, field]) => !empty(field)));
+}
+function groupKind(group) {
+  return group?.entities !== void 0 ? "list" : "filter";
+}
+function tidyEntity(item) {
+  const kind = kindOf(item.entity ?? "");
+  const allowed = /* @__PURE__ */ new Set(["name", ...kind ? ATTRIBUTES_BY_KIND[kind] : []]);
+  const rest = tidy(Object.fromEntries(Object.entries(item).filter(([key]) => allowed.has(key))));
+  if (!rest.age_attribute) {
+    delete rest.age_days;
+  }
+  return { entity: item.entity ?? "", ...rest };
+}
+function withFilters(group, value) {
+  const rest = { ...group };
+  for (const key of FILTER_KEYS2) delete rest[key];
+  const names = (value.names ?? []).filter((entry) => entry?.entity || entry?.name);
+  return { ...rest, ...tidy({ ...Object.fromEntries(FILTER_KEYS2.map((key) => [key, value[key]])), names }) };
+}
+function typedOnly(after, before) {
+  const a3 = after ?? {};
+  const b3 = before ?? {};
+  const changed = [.../* @__PURE__ */ new Set([...Object.keys(a3), ...Object.keys(b3)])].filter((key) => JSON.stringify(a3[key]) !== JSON.stringify(b3[key]));
+  return changed.length > 0 && changed.every((key) => TYPED.includes(key));
 }
 var UpdatesCardEditor = class extends i4 {
   constructor() {
-    super(...arguments);
+    super();
     this.config = { type: "custom:updates-card" };
+    this.choosing = false;
+    this.addEventListener("focusout", () => {
+      if (this.pending !== void 0) this.send();
+    });
   }
   setConfig(config) {
-    this.config = { ...config };
+    this.config = normalizeConfig(config);
   }
   render() {
-    if (!this.hass) {
-      return A;
-    }
-    return b2`
-            <ha-form
-                .hass=${this.hass}
-                .data=${scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR)}
-                .schema=${schema(this.hass, this.config, (key) => this.text(key))}
-                .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
-                .computeHelper=${(entry) => this.helper(entry.name)}
-                @value-changed=${this.valueChanged}
-            ></ha-form>
-        `;
+    if (!this.hass) return A;
+    const text = (key) => this.text(key);
+    return b2`${this.form(
+      [{ name: "title", selector: { text: {} } }],
+      { title: this.config.title },
+      (value) => this.setTop({ title: value.title })
+    )}
+        ${this.groupList()}
+        ${this.form(
+      [
+        { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
+        ...rowStepSchema(this.config, text),
+        ...scrollIndicatorSchema(text)
+      ],
+      scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR),
+      (value) => this.setTop(value)
+    )}`;
   }
-  valueChanged(event) {
-    const config = tidyScrollIndicator(tidyRowStep(event.detail.value), DEFAULT_SCROLL_INDICATOR);
-    const empty = (value) => value === void 0 || value === null || String(value) === "" || Array.isArray(value) && value.length === 0;
-    if (config.groups) {
-      config.groups = config.groups.map((group) => Object.fromEntries(Object.entries(group).filter(([, value]) => !empty(value))));
+  form(schema, data, changed) {
+    return b2`<ha-form
+            .hass=${this.hass}
+            .data=${data}
+            .schema=${schema}
+            .computeLabel=${(entry) => this.text(`editor.${entry.name}`)}
+            .computeHelper=${(entry) => this.helper(entry.name)}
+            @value-changed=${(event) => {
+      event.stopPropagation();
+      changed(event.detail.value);
+    }}
+        ></ha-form>`;
+  }
+  /** The kind a group was added as, and the fields of that kind only. */
+  source(index) {
+    const group = this.config.groups?.[index] ?? {};
+    const kind = groupKind(group);
+    const label = b2`<div class="kind">
+            <ha-icon icon=${KIND_ICONS[kind]}></ha-icon>
+            <span class="text"><b>${this.text(`editor.kind_${kind}`)}</b><small>${this.text(`editor.kind_${kind}_helper`)}</small></span>
+        </div>`;
+    if (kind === "list") {
+      return b2`${label}${this.entityList(index)}`;
     }
-    if (config.names) {
-      config.names = config.names.filter((entry) => entry?.entity && entry.name);
-    }
-    for (const key of ["title", "groups", "names", "install_action"]) {
-      if (empty(config[key])) {
-        delete config[key];
+    const fields = [
+      {
+        name: "integration",
+        selector: {
+          select: {
+            mode: "dropdown",
+            options: [{ value: "", label: "\u2013" }, ...updateIntegrations(this.hass).map((value) => ({ value, label: value }))]
+          }
+        }
+      },
+      { name: "areas", selector: { area: { multiple: true } } },
+      { name: "exclude_areas", selector: { area: { multiple: true } } },
+      { name: "exclude", selector: { entity: { multiple: true, filter: { domain: "update" } } } },
+      {
+        name: "names",
+        selector: {
+          object: {
+            multiple: true,
+            label_field: "name",
+            fields: {
+              entity: {
+                label: this.text("editor.names_entity"),
+                required: true,
+                selector: { entity: { filter: { domain: "update" } } }
+              },
+              name: { label: this.text("editor.names_name"), required: true, selector: { text: {} } }
+            }
+          }
+        }
       }
+    ];
+    return b2`${label}${this.form(fields, { integration: "", ...group }, (value) => this.setGroup(index, withFilters(group, value)))}`;
+  }
+  /** The groups, each a row that opens its settings under it. */
+  groupList() {
+    const groups = this.config.groups ?? [];
+    const row = (group, index) => {
+      const open = this.openGroup === index;
+      return b2`<div class="item ${open ? "open" : ""}">
+                    <button class="pick" @click=${() => this.toggleGroup(index)}>
+                        <span class="icon"><ha-icon icon=${KIND_ICONS[groupKind(group)]}></ha-icon></span>
+                        <span class="text"><b>${this.groupName(group, index)}</b><small>${this.groupSummary(index)}</small></span>
+                        <ha-icon class="chev" icon=${open ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
+                    </button>
+                    ${this.tools(
+        index,
+        groups.length,
+        (by) => this.moveGroup(index, by),
+        () => this.removeGroup(index)
+      )}
+                </div>
+                ${open ? b2`<div class="item-form">
+                              ${this.form(
+        [{ name: "group_name", selector: { text: {} } }],
+        { group_name: group.name },
+        (value) => this.setGroupName(index, value.group_name)
+      )}
+                              ${this.source(index)}
+                          </div>` : A}`;
+    };
+    return b2`<div class="section">
+            <div class="heading">${this.text("editor.groups")}<span>${groups.length}</span></div>
+            ${groups.length ? groups.map(row) : b2`<div class="none">${this.text("editor.groups_none")}</div>`}
+            <button class="add" aria-expanded=${this.choosing ? "true" : "false"} @click=${() => this.choosing = !this.choosing}>
+                <ha-icon icon=${this.choosing ? "mdi:close" : "mdi:plus"}></ha-icon
+                >${this.text(this.choosing ? "editor.group_cancel" : "editor.group_add")}
+            </button>
+            ${this.choosing ? b2`<div class="choices">
+                          ${["filter", "list"].map(
+      (kind) => b2`<button class="choice" @click=${() => this.addGroup(kind)}>
+                                      <ha-icon icon=${KIND_ICONS[kind]}></ha-icon>
+                                      <span class="text"
+                                          ><b>${this.text(`editor.kind_${kind}`)}</b
+                                          ><small>${this.text(`editor.kind_${kind}_helper`)}</small></span
+                                      >
+                                  </button>`
+    )}
+                      </div>` : A}
+        </div>`;
+  }
+  groupName(group, index) {
+    return group.name || this.text("editor.group_unnamed").replace("{number}", String(index + 1));
+  }
+  /** What a group holds, in a few words: its filters, or how many entities it lists. */
+  groupSummary(index) {
+    const group = this.config.groups?.[index] ?? {};
+    if (groupKind(group) === "list") {
+      const count2 = (group.entities ?? []).length;
+      return this.text(count2 === 1 ? "editor.entities_one" : "editor.entities_other").replace("{count}", String(count2));
     }
-    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+    const count = (key, list) => list?.length ? this.text(`editor.${key}_${list.length === 1 ? "one" : "other"}`).replace("{count}", String(list.length)) : "";
+    const parts = [
+      group.integration ?? "",
+      count("summary_areas", group.areas),
+      count("summary_exclude_areas", group.exclude_areas)
+    ].filter(Boolean);
+    return parts.length ? parts.join(" \xB7 ") : this.text("editor.summary_all");
+  }
+  /** A group's listed entities, each a row that opens its settings under it. */
+  entityList(group) {
+    const items = this.listOf(group);
+    const row = (item, index) => {
+      const open = this.openEntity === index;
+      const state = item.entity ? this.hass?.states[item.entity] : void 0;
+      const title = item.name || state?.attributes.friendly_name || item.entity;
+      return b2`<div class="entity ${open ? "open" : ""}">
+                    <button class="pick" @click=${() => this.openEntity = open ? void 0 : index}>
+                        <span class="icon"><ha-icon icon=${this.entityIcon(item.entity)}></ha-icon></span>
+                        <span class="text"><b>${title || this.text("editor.entity_new")}</b><small>${item.entity}</small></span>
+                    </button>
+                    <button class="act" title=${this.text("editor.remove")} @click=${() => this.removeEntity(group, index)}>
+                        <ha-icon icon="mdi:delete-outline"></ha-icon>
+                    </button>
+                </div>
+                ${open ? b2`<div class="entity-form">${this.entityForm(group, index)}</div>` : A}`;
+    };
+    return b2`<div class="entities">
+            <div class="heading">${this.text("editor.entities")}<span>${items.length}</span></div>
+            ${items.length ? items.map(row) : b2`<div class="none">${this.text("editor.entities_none")}</div>`}
+            <button class="add" @click=${() => this.addEntity(group)}>
+                <ha-icon icon="mdi:plus"></ha-icon>${this.text("editor.entity_add")}
+            </button>
+        </div>`;
+  }
+  entityIcon(entity) {
+    const kind = kindOf(entity);
+    return kind === "count" ? "mdi:counter" : kind === "problem" ? "mdi:alert-circle-outline" : "mdi:package-up";
+  }
+  /** A listed entity's name and the attributes its kind of row reads, `age_days` once `age_attribute` is set. */
+  entityForm(group, index) {
+    const item = this.listOf(group)[index] ?? { entity: "" };
+    const kind = kindOf(item.entity);
+    const attributes = (kind ? ATTRIBUTES_BY_KIND[kind] : []).filter((name) => name !== "age_days" || item.age_attribute);
+    const schema = [
+      { name: "entity", required: true, selector: { entity: { filter: { domain: ROW_DOMAINS } } } },
+      ...item.entity ? [{ name: "entity_name", selector: { text: {} } }] : [],
+      ...attributes.map((name) => ({ name, selector: name === "age_days" ? { number: { min: 1, mode: "box" } } : { text: {} } }))
+    ];
+    return this.form(schema, { ...item, entity_name: item.name }, (value) => {
+      const { entity_name: name, ...rest } = value;
+      this.setEntity(group, index, { ...rest, name });
+    });
+  }
+  /** Buttons to move a group up or down and to remove it. A list's rows are sorted by name, so its entities have none to move. */
+  tools(index, count, move, remove) {
+    return b2`<button class="act" title=${this.text("editor.move_up")} ?disabled=${index === 0} @click=${() => move(-1)}>
+                <ha-icon icon="mdi:arrow-up"></ha-icon>
+            </button>
+            <button class="act" title=${this.text("editor.move_down")} ?disabled=${index === count - 1} @click=${() => move(1)}>
+                <ha-icon icon="mdi:arrow-down"></ha-icon>
+            </button>
+            <button class="act" title=${this.text("editor.remove")} @click=${remove}>
+                <ha-icon icon="mdi:delete-outline"></ha-icon>
+            </button>`;
+  }
+  listOf(group) {
+    return (this.config.groups?.[group]?.entities ?? []).map((item) => typeof item === "string" ? { entity: item } : item);
+  }
+  setGroup(index, group, typed = false) {
+    this.commit({ ...this.config, groups: (this.config.groups ?? []).map((old, i7) => i7 === index ? group : old) }, typed);
+  }
+  setEntities(group, entities, typed = false) {
+    this.setGroup(group, { ...this.config.groups?.[group], entities }, typed);
+  }
+  setEntity(group, index, value) {
+    const items = this.listOf(group);
+    const before = items[index];
+    items[index] = tidyEntity(value);
+    this.setEntities(group, items, typedOnly(items[index], before));
+  }
+  removeEntity(group, index) {
+    if (this.openEntity === index) this.openEntity = void 0;
+    else if (this.openEntity !== void 0 && this.openEntity > index) this.openEntity -= 1;
+    this.setEntities(
+      group,
+      this.listOf(group).filter((_2, i7) => i7 !== index)
+    );
+  }
+  addEntity(group) {
+    const items = [...this.listOf(group), { entity: "" }];
+    this.openEntity = items.length - 1;
+    this.setEntities(group, items);
+  }
+  toggleGroup(index) {
+    this.openGroup = this.openGroup === index ? void 0 : index;
+    this.openEntity = void 0;
+  }
+  setGroupName(index, name) {
+    const rest = { ...this.config.groups?.[index] };
+    delete rest.name;
+    this.setGroup(index, name?.trim() ? { name, ...rest } : rest, true);
+  }
+  moveGroup(index, by) {
+    const groups = [...this.config.groups ?? []];
+    const target = index + by;
+    if (target < 0 || target >= groups.length) return;
+    [groups[index], groups[target]] = [groups[target], groups[index]];
+    if (this.openGroup === index) this.openGroup = target;
+    else if (this.openGroup === target) this.openGroup = index;
+    this.commit({ ...this.config, groups });
+  }
+  removeGroup(index) {
+    const groups = (this.config.groups ?? []).filter((_2, i7) => i7 !== index);
+    if (this.openGroup === index) {
+      this.openGroup = void 0;
+      this.openEntity = void 0;
+    } else if (this.openGroup !== void 0 && this.openGroup > index) {
+      this.openGroup -= 1;
+    }
+    this.commit({ ...this.config, groups });
+  }
+  /** A new group opens, and a list starts with one entity to pick. */
+  addGroup(kind) {
+    const groups = [...this.config.groups ?? [], kind === "list" ? { entities: [{ entity: "" }] } : {}];
+    this.choosing = false;
+    this.openGroup = groups.length - 1;
+    this.openEntity = kind === "list" ? 0 : void 0;
+    this.commit({ ...this.config, groups });
+  }
+  /** The title and the settings below the groups. The forms fill in defaults, which the configuration leaves out. */
+  setTop(value) {
+    const config = tidyScrollIndicator(tidyRowStep({ ...this.config, ...value }), DEFAULT_SCROLL_INDICATOR);
+    this.commit(config, typedOnly({ title: config.title }, { title: this.config.title }));
+  }
+  /** Tidies a configuration and hands it to Home Assistant. */
+  commit(value, typed = false) {
+    const config = { ...value };
+    if (config.title == null) delete config.title;
+    for (const key of ["groups", "install_action"]) {
+      if (empty(config[key])) delete config[key];
+    }
+    this.config = config;
+    window.clearTimeout(this.pending);
+    if (typed) this.pending = window.setTimeout(() => this.send(), TYPING_MS);
+    else this.send();
+  }
+  send() {
+    window.clearTimeout(this.pending);
+    this.pending = void 0;
+    this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this.config }, bubbles: true, composed: true }));
   }
   text(key) {
     return translate(this.language(), key);
@@ -1462,12 +1795,193 @@ var UpdatesCardEditor = class extends i4 {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
   }
 };
+UpdatesCardEditor.styles = i`
+        .section {
+            margin: 16px 0;
+        }
+        .heading {
+            display: flex;
+            justify-content: space-between;
+            font-weight: 500;
+            margin-bottom: 6px;
+        }
+        .heading span,
+        .none {
+            color: var(--secondary-text-color);
+            font-weight: 400;
+        }
+        .item,
+        .entity {
+            display: flex;
+            align-items: center;
+            border-radius: 8px;
+        }
+        .item.open {
+            background: var(--secondary-background-color);
+            border-radius: 8px 8px 0 0;
+        }
+        button {
+            font: inherit;
+            color: inherit;
+            background: none;
+            border: 0;
+            cursor: pointer;
+        }
+        button:disabled {
+            cursor: default;
+            opacity: 0.35;
+        }
+        .pick {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 6px;
+            text-align: left;
+            border-radius: 8px;
+        }
+        .item:not(.open) .pick:hover {
+            background: var(--secondary-background-color);
+        }
+        .icon {
+            flex: none;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            background: var(--secondary-background-color);
+            color: var(--state-icon-color);
+            --mdc-icon-size: 18px;
+            line-height: 0;
+        }
+        .text {
+            flex: 1;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+        }
+        .text b {
+            font-weight: 500;
+        }
+        .text b,
+        .text small {
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .text small {
+            color: var(--secondary-text-color);
+            font-size: 12px;
+        }
+        .chev,
+        .act {
+            color: var(--secondary-text-color);
+        }
+        .act {
+            flex: none;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            display: grid;
+            place-items: center;
+            --mdc-icon-size: 20px;
+        }
+        .act:not(:disabled):hover {
+            background: var(--secondary-background-color);
+            color: var(--primary-text-color);
+        }
+        .item-form {
+            background: var(--secondary-background-color);
+            border-radius: 0 0 8px 8px;
+            padding: 4px 12px 12px;
+            margin-bottom: 6px;
+        }
+        .entities {
+            margin: 12px 0 4px;
+        }
+        .entity .pick {
+            padding: 4px;
+        }
+        .entity.open {
+            background: var(--secondary-background-color);
+            border-radius: 8px 8px 0 0;
+        }
+        .item-form .entity.open,
+        .item-form .entity:not(.open) .pick:hover,
+        .item-form .entity .icon,
+        .item-form .entity-form {
+            background: var(--card-background-color);
+        }
+        .item-form .act:not(:disabled):hover {
+            background: var(--card-background-color);
+        }
+        .entity-form {
+            background: var(--secondary-background-color);
+            border-radius: 0 0 8px 8px;
+            padding: 4px 8px;
+            margin-bottom: 6px;
+        }
+        .kind,
+        .choice {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            --mdc-icon-size: 20px;
+        }
+        .kind {
+            margin: 12px 0;
+            color: var(--secondary-text-color);
+        }
+        .choices {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            margin-top: 6px;
+        }
+        .choice {
+            padding: 10px 12px;
+            text-align: left;
+            border: 1px solid var(--divider-color);
+            border-radius: 8px;
+        }
+        .choice:hover {
+            background: var(--secondary-background-color);
+        }
+        .kind .text small,
+        .choice .text small {
+            white-space: normal;
+        }
+        .add {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            margin-top: 6px;
+            padding: 6px 8px;
+            color: var(--primary-color);
+            border-radius: 8px;
+            --mdc-icon-size: 20px;
+        }
+        .add:hover {
+            background: var(--secondary-background-color);
+        }
+    `;
 __decorateClass([
   n4({ attribute: false })
 ], UpdatesCardEditor.prototype, "hass", 2);
 __decorateClass([
   r5()
 ], UpdatesCardEditor.prototype, "config", 2);
+__decorateClass([
+  r5()
+], UpdatesCardEditor.prototype, "openGroup", 2);
+__decorateClass([
+  r5()
+], UpdatesCardEditor.prototype, "openEntity", 2);
+__decorateClass([
+  r5()
+], UpdatesCardEditor.prototype, "choosing", 2);
 UpdatesCardEditor = __decorateClass([
   t3("updates-card-editor")
 ], UpdatesCardEditor);
@@ -1605,7 +2119,7 @@ var UpdatesCard = class extends i4 {
     return {};
   }
   setConfig(config) {
-    if (!config || config.groups !== void 0 && !Array.isArray(config.groups) || config.names !== void 0 && !Array.isArray(config.names)) {
+    if (!config || config.groups !== void 0 && !Array.isArray(config.groups) || config.names !== void 0 && !Array.isArray(config.names) || (config.groups ?? []).some((group) => group?.entities != null && !Array.isArray(group.entities))) {
       throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
     }
     if (!validHeight(config)) {
@@ -1617,7 +2131,7 @@ var UpdatesCard = class extends i4 {
     if (!validScrollIndicator(config)) {
       throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
     }
-    this.config = { ...config };
+    this.config = normalizeConfig(config);
   }
   getCardSize() {
     const waiting = this.groupList.flatMap((g2) => g2.rows).filter((r6) => r6.pending).length;
@@ -2022,8 +2536,8 @@ var UpdatesCard = class extends i4 {
   /**
    * The room a card held to a set height has under its one shut line: a check, and a line for each named group with
    * devices, with how many are up to date and how many out of reach. The groups without a name share a line when a named
-   * group has one too. When no group with devices has a name, each row that tells when it last reported has a line of
-   * its own instead, saying so. More lines than fit scroll.
+   * group has one too. Each row that tells when it last reported has a line of its own under its group's, saying so, or
+   * in place of them when no group with devices has a name. More lines than fit scroll.
    */
   idle() {
     const groups = this.groupList.filter((group) => group.rows.length > 0);
@@ -2032,16 +2546,17 @@ var UpdatesCard = class extends i4 {
         groups.filter((group) => !group.name).flatMap((group) => group.rows).map((row) => [row.entity_id, row])
       ).values()
     ];
+    const reports = (rows, sub) => rows.filter((row) => row.reported !== void 0).map((row) => this.rowLine(row, sub));
     const named = groups.some((group) => group.name);
     const lines = named ? [
-      ...groups.filter((group) => group.name).map((group) => this.groupLine(group.name, group.rows)),
-      ...unnamed.length > 0 ? [this.groupLine(void 0, unnamed)] : []
-    ] : unnamed.filter((row) => row.reported !== void 0).map((row) => this.rowLine(row, row.reported));
+      ...groups.filter((group) => group.name).flatMap((group) => [this.groupLine(group.name, group.rows), ...reports(group.rows, true)]),
+      ...unnamed.length > 0 ? [this.groupLine(void 0, unnamed), ...reports(unnamed, true)] : []
+    ] : reports(unnamed, false);
     return b2`<div class="idle">
             <ha-icon class="idle-icon ${this.largeCheck ? "large" : ""}" icon="mdi:check-circle-outline"></ha-icon>
             <div class="idle-lines">
                 ${lines.map(
-      ({ icon, text }) => b2`<div class="idle-line">
+      ({ icon, text, sub }) => b2`<div class="idle-line ${sub ? "sub" : ""}">
                             <ha-icon icon=${icon}></ha-icon>
                             <span title=${text}>${text}</span>
                         </div>`
@@ -2060,14 +2575,14 @@ var UpdatesCard = class extends i4 {
     ].filter(Boolean).join(" \xB7 ");
     return { icon: unreachable > 0 ? "mdi:lan-disconnect" : "mdi:check", text };
   }
-  /** A line under the check for one row: when it last reported, and whether it is out of reach. */
-  rowLine(row, reported) {
+  /** A line under the check for one row: when it last reported, and whether it is out of reach. Under its group's line, it is muted. */
+  rowLine(row, sub) {
     const text = [
       row.name,
       row.unreachable ? this.text("status.unreachable") : "",
-      this.text("common.reported", { time: this.ago(reported) })
+      this.text("common.reported", { time: this.ago(row.reported) })
     ].filter(Boolean).join(" \xB7 ");
-    return { icon: row.unreachable ? "mdi:lan-disconnect" : "mdi:check", text };
+    return { icon: row.unreachable ? "mdi:lan-disconnect" : "mdi:check", text, sub };
   }
   /** How long ago a moment was, in minutes, hours or days, in the viewer's language. */
   ago(time) {
@@ -2147,7 +2662,7 @@ var UpdatesCard = class extends i4 {
                     <span class="name">${bunch.software}<span class="count">${bunch.rows.length}</span></span>
                     ${this.versions(bunch.from, bunch.latest)}
                 </span>
-                <span class="end">${pill}</span>
+                ${pill === A ? A : b2`<span class="end">${pill}</span>`}
             </button>
             ${this.fold(isOpen, b2`<div class="grp-body">${keyed(bunch.rows, (r6) => this.waitingRow(byId.get(r6.entity_id), busy))}</div>`)}
         `;
@@ -2162,6 +2677,20 @@ var UpdatesCard = class extends i4 {
     }
     const offerInstall = row.canInstall && !row.unreachable && !this.running && (status === "pending" || status === "failed");
     const label = this.text("common.install", { name: row.name });
+    let end = A;
+    if (offerInstall) {
+      end = b2`<button
+                class="install"
+                ?disabled=${busy}
+                title=${label}
+                aria-label=${label}
+                @click=${(e6) => this.install(e6, row)}
+            >
+                <ha-icon icon="mdi:arrow-up"></ha-icon>
+            </button>`;
+    } else if (status === "running" || status === "done" || status === "failed") {
+      end = this.pill(status);
+    }
     return b2`
             <div
                 class="row ${status === "waiting" ? "muted" : ""}"
@@ -2174,20 +2703,7 @@ var UpdatesCard = class extends i4 {
                     <div class="name">${row.name}</div>
                     ${this.versions(row.installed, row.latest, row.old)}
                 </div>
-                <div class="end">
-                    ${offerInstall ? b2`<button
-                                  class="install"
-                                  ?disabled=${busy}
-                                  title=${label}
-                                  aria-label=${label}
-                                  @click=${(e6) => this.install(e6, row)}
-                              >
-                                  <ha-icon icon="mdi:arrow-up"></ha-icon>
-                              </button>` : (
-      // A failed row that can't be tried again, as its device is away, says so where its button would be.
-      status === "running" || status === "done" || status === "failed" ? this.pill(status) : A
-    )}
-                </div>
+                ${end === A ? A : b2`<div class="end">${end}</div>`}
             </div>
             ${status === "failed" ? b2`<div class="errline">${install?.error || this.text("common.not_installed", { version: row.installed })}</div>` : A}
         `;
@@ -2977,6 +3493,16 @@ var UpdatesCard = class extends i4 {
                     text-align: end;
                 }
 
+                /*
+                 * With install buttons in the list, shut bunches' too, the rows without one keep its 30 px and the gap free,
+                 * so every version ends at the same line. A pill is as wide as its text, so its row keeps none.
+                 */
+                .beside:has(.list .install) .row:not(.sib, :has(> .end)),
+                .beside:has(.list .install) .sum:not(:has(> .end)),
+                .beside:has(.list .install) .row.sib:has(> .end > .ver) {
+                    padding-right: 52px;
+                }
+
                 /* Measuring: each name at its longest word, never broken inside one, beside its whole version. */
                 .measuring .row:not(.sib) > .info > .name,
                 .measuring .sum > .info > .name {
@@ -3064,6 +3590,10 @@ var UpdatesCard = class extends i4 {
 
                 .idle-line ha-icon {
                     flex: none;
+                }
+
+                .idle-line.sub {
+                    color: var(--secondary-text-color);
                 }
 
                 .idle-line span {
