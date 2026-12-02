@@ -821,3 +821,14 @@ describe("updates-card's own elements", () => {
         expect(text(row.nextElementSibling)).toBe("Device busy");
     });
 });
+
+describe("a waiting row", () => {
+    it("has no end slot without a button or a pill", async () => {
+        const row = async (features: number) => {
+            const element = await card(fakeHass([{ id: "update.a", ...WAITING, features }]), { groups: [{ entities: ["update.a"] }] });
+            return one(element, ".list .row")!;
+        };
+        expect((await row(1)).querySelector(".end .install")).not.toBeNull();
+        expect((await row(0)).querySelector(".end")).toBeNull();
+    });
+});
