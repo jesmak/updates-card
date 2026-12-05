@@ -16,7 +16,7 @@ export interface HassEntityEntry {
     hidden?: boolean;
 }
 
-export interface HassDevice {
+interface HassDevice {
     id: string;
     name: string | null;
     name_by_user: string | null;
@@ -25,13 +25,13 @@ export interface HassDevice {
     entry_type?: "service" | null;
 }
 
-export interface HassArea {
+interface HassArea {
     area_id: string;
     name: string;
 }
 
 /** One part of an entity's name, as `formatEntityName` puts them together. */
-export interface NamePart {
+interface NamePart {
     type: "entity" | "device" | "area" | "floor";
 }
 

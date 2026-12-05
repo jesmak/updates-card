@@ -30,7 +30,7 @@ export function kindOf(entityId: string): RowKind | undefined {
 }
 
 /** Every update entity there is, except those hidden in the registry. */
-export function updateEntities(hass: HomeAssistant): string[] {
+function updateEntities(hass: HomeAssistant): string[] {
     return Object.keys(hass.states).filter((id) => id.startsWith("update.") && !hass.entities?.[id]?.hidden);
 }
 
@@ -50,7 +50,7 @@ function areaOf(hass: HomeAssistant, entityId: string): string | undefined {
 }
 
 /** A group's listed entities as objects, those with no entity picked yet left out. */
-export function listed(source: SourceConfig): EntityConfig[] {
+function listed(source: SourceConfig): EntityConfig[] {
     return (source.entities ?? [])
         .map((item) => (typeof item === "string" ? { entity: item } : item))
         .filter((item): item is EntityConfig => !!item?.entity);

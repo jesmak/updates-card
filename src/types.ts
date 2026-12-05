@@ -1,6 +1,5 @@
-import type { ScrollIndicatorConfig } from "./fade";
 import type { LovelaceCardConfig } from "./hass";
-import type { RowStepConfig } from "./rows";
+import type { SizeConfig } from "./size";
 
 /**
  * One entity a group lists, with what its row reads from it. A count sensor's list and age, a problem sensor's
@@ -64,13 +63,17 @@ export interface ActionConfig {
     [key: string]: unknown;
 }
 
-export interface UpdatesCardConfig extends LovelaceCardConfig, RowStepConfig, ScrollIndicatorConfig {
+export interface UpdatesCardConfig extends LovelaceCardConfig, SizeConfig {
     /** Shown at the top of the card. Without one the card is titled in the viewer's language. */
     title?: string;
     /** Without groups, every update entity in one group without a name. */
     groups?: GroupConfig[];
     /** Where older configurations gave the names of every group's rows. */
     names?: NameConfig[];
+    /** Set in YAML only, for a kiosk: what scrolls shows only its fading edges, and no scrollbar. */
+    hide_scrollbar?: boolean;
+    /** While nothing waits, the groups have no rows of their own, and the card is its header and one line. */
+    hide_quiet_groups?: boolean;
     /** What "update all" does, such as a script that installs one device after another. Without it, there is no such button. */
     install_action?: ActionConfig;
 }

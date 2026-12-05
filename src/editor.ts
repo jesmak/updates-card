@@ -1,20 +1,17 @@
 /**
- * The card's visual editor: the title, the groups each opening its own settings under it, the action
- * that updates everything, how the card rounds its height to the rows of a sections view, and how a list that scrolls shows
- * that there is more. Its height mode is set in YAML only.
+ * The card's visual editor: the title, the groups each opening its own settings under it, the action that updates
+ * everything, whether the groups show while nothing waits, and the list's greatest height. The card's height in rows, for a view with no layout tab, and hiding the scrollbar are set in YAML only.
  *
  * A group is either filters or a list of entities, chosen when it is added and only shown after that. A listed entity opens to
  * its name and the attributes its kind of row reads.
  */
 import { LitElement, css, html, nothing } from "lit";
+import { DEFAULT_LIST_ROWS } from "./size";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { DEFAULT_SCROLL_INDICATOR } from "./const";
-import { scrollIndicatorData, scrollIndicatorSchema, tidyScrollIndicator } from "./fade";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
-import { rowStepData, rowStepSchema, tidyRowStep } from "./rows";
 import type { EntityConfig, GroupConfig, UpdatesCardConfig } from "./types";
 import { ATTRIBUTES_BY_KIND, kindOf, normalizeConfig, updateIntegrations } from "./updates";
 
@@ -113,7 +110,6 @@ export class UpdatesCardEditor extends LitElement {
 
     protected render(): TemplateResult | typeof nothing {
         if (!this.hass) return nothing;
-        const text = (key: string) => this.text(key);
         return html`${this.form([{ name: "title", selector: { text: {} } }], { title: this.config.title }, (value) =>
             this.setTop({ title: value.title as string | undefined }),
         )}
@@ -121,10 +117,14 @@ export class UpdatesCardEditor extends LitElement {
         ${this.form(
             [
                 { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-                ...rowStepSchema(this.config, text),
-                ...scrollIndicatorSchema(text),
+                { name: "hide_quiet_groups", selector: { boolean: {} } },
+                { name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } },
             ],
-            scrollIndicatorData(rowStepData(this.config), DEFAULT_SCROLL_INDICATOR),
+            {
+                ...this.config,
+                hide_quiet_groups: this.config.hide_quiet_groups === true,
+                list_rows: this.config.list_rows ?? DEFAULT_LIST_ROWS,
+            },
             (value) => this.setTop(value),
         )}`;
     }
@@ -197,7 +197,7 @@ export class UpdatesCardEditor extends LitElement {
                     <button class="pick" @click=${() => this.toggleGroup(index)}>
                         <span class="icon"><ha-icon icon=${KIND_ICONS[groupKind(group)]}></ha-icon></span>
                         <span class="text"><b>${this.groupName(group, index)}</b><small>${this.groupSummary(index)}</small></span>
-                        <ha-icon class="chev" icon=${open ? "mdi:chevron-up" : "mdi:chevron-down"}></ha-icon>
+                        <ha-icon class="chev" icon=${open ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
                     </button>
                     ${this.tools(
                         index,
@@ -402,7 +402,7 @@ export class UpdatesCardEditor extends LitElement {
 
     /** The title and the settings below the groups. The forms fill in defaults, which the configuration leaves out. */
     private setTop(value: Record<string, unknown>): void {
-        const config = tidyScrollIndicator(tidyRowStep({ ...this.config, ...value } as UpdatesCardConfig), DEFAULT_SCROLL_INDICATOR);
+        const config = { ...this.config, ...value } as UpdatesCardConfig;
         this.commit(config, typedOnly({ title: config.title }, { title: this.config.title }));
     }
 
@@ -414,6 +414,9 @@ export class UpdatesCardEditor extends LitElement {
         for (const key of ["groups", "install_action"] as const) {
             if (empty(config[key])) delete config[key];
         }
+        // The defaults are left out of the YAML.
+        if (config.hide_quiet_groups !== true) delete config.hide_quiet_groups;
+        if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
         this.config = config;
         // A typed change goes once typing pauses, a click at once, along with anything typed before it.
         window.clearTimeout(this.pending);

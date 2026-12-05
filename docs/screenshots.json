@@ -660,7 +660,8 @@
                         "name": "Network",
                         "integration": "opnsense"
                     }
-                ]
+                ],
+                "list_rows": 6
             }
         }
     ]
