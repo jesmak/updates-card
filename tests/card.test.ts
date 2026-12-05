@@ -1,7 +1,8 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import type { HomeAssistant } from "../src/hass";
 import { browserLanguage, translate } from "../src/localize/localize";
+import { filledHeights } from "../src/size";
 import "../src/updates-card";
 import type { UpdatesCard } from "../src/updates-card";
 import type { UpdatesCardConfig } from "../src/types";
@@ -59,49 +60,58 @@ afterEach(() => {
     document.body.innerHTML = "";
 });
 
+/** The groups' rows while nothing waits, each as its name, those up to date and those out of reach. */
+const quietRows = (element: UpdatesCard) =>
+    all(element, ".quiet-sum").map((row) =>
+        [".name", ".tally", ".away"]
+            .map((part) => text(row.querySelector(part)))
+            .filter(Boolean)
+            .join(" · "),
+    );
+
 describe("updates-card", () => {
-    it("says all is up to date under a check when nothing waits, and its line of those up to date opens to every device by group", async () => {
+    it("says all is up to date when nothing waits, with a row for each group that opens to its devices", async () => {
         const element = await card(home({ installed: "2026.2.0" }));
         expect(text(one(element, ".hd"))).toBe("Devices");
-        expect(one(element, ".hd .hd-icon.current")?.getAttribute("icon")).toBe("mdi:check-circle-outline");
+        expect(one(element, ".hd .hd-icon.current ha-icon")?.getAttribute("icon")).toBe("mdi:check-circle-outline");
         expect(text(one(element, ".hd-sub"))).toBe("All up to date");
-        expect(text(one(element, ".switch.quiet"))).toBe("7 up to date Show");
-        // Out of the list, which is what scrolls when the card is held, so the line stays while the devices scroll.
-        expect(one(element, ".switch.quiet")!.parentElement!.tagName).toBe("HA-CARD");
-        expect(one(element, ".list .switch")).toBeNull();
-        expect(one(element, ".cols")).toBeNull();
-        (one(element, ".switch.quiet") as HTMLButtonElement).click();
+        expect(quietRows(element)).toEqual(["House · 4 up to date", "Shed · 3 up to date"]);
+        expect(one(element, ".switch")).toBeNull();
+        expect(all(element, ".fold.open .row")).toHaveLength(0);
+        (all(element, ".quiet-sum")[0] as HTMLButtonElement).click();
         await element.updateComplete;
+        expect(all(element, ".quiet-sum").map((row) => row.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+        expect(all(element, ".fold.open .row.sib .name").map(text)).toEqual([...HOUSE].sort());
+    });
+
+    it("without the groups' rows, has one line of those up to date that opens to every device by group", async () => {
+        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, hide_quiet_groups: true });
+        expect(all(element, ".quiet-sum")).toHaveLength(0);
+        expect(text(one(element, ".switch.quiet"))).toBe("7 up to date Show");
+        // Out of the list, which is what scrolls, so the line stays while the devices scroll.
+        expect(one(element, ".switch.quiet")!.parentElement!.tagName).toBe("HA-CARD");
+        (one(element, ".switch.quiet .show") as HTMLButtonElement).click();
+        await element.updateComplete;
+        expect(one(element, ".switch.quiet .show")!.getAttribute("aria-expanded")).toBe("true");
         expect(all(element, ".grp-h").map(text)).toEqual(["House4", "Shed3"]);
         expect(all(element, ".row.sib .name").map(text)).toEqual([...HOUSE].sort().concat([...SHED].sort()));
     });
 
     it("puts the status line in the title's place beside the icon when the title is set empty", async () => {
-        const titled = await card(home({ installed: "2026.2.0" }), { ...CONFIG, height: 400 });
-        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, title: "", height: 400 });
+        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, title: "" });
         expect(text(one(element, ".hd .hd-title.hd-status"))).toBe("All up to date");
         expect(one(element, ".hd .hd-icon.current")).not.toBeNull();
         expect(one(element, ".hd-sub")).toBeNull();
-        // The status line no longer takes a row of its own, so the least height a held card needs is that much lower.
-        const least = (e: UpdatesCard) => (e as unknown as { minimumHeight(): number }).minimumHeight();
-        expect(least(titled) - least(element)).toBe(19);
-    });
-
-    it("puts less than a row to spare under the status line on a card held to a height", async () => {
-        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, height: 400 });
-        Object.assign(element as unknown as { spare: number }, { spare: 24 });
-        await element.updateComplete;
-        expect(element.shadowRoot!.querySelector("ha-card")!.getAttribute("style")).toBe("height: 400px; --uc-spare: 24px");
     });
 
     it("counts devices out of reach in its status line, and shows them in their groups", async () => {
         const element = await card(home({ installed: "2026.2.0" }, { state: "unavailable" }));
         expect(text(one(element, ".hd-sub"))).toBe("Up to date · 3 unreachable");
-        expect(one(element, ".hd .hd-icon.unreachable")?.getAttribute("icon")).toBe("mdi:lan-disconnect");
-        expect(text(one(element, ".switch.quiet .switch-text"))).toBe("4 up to date");
-        (one(element, ".switch.quiet") as HTMLButtonElement).click();
+        expect(one(element, ".hd .hd-icon.unreachable ha-icon")?.getAttribute("icon")).toBe("mdi:minus-circle-outline");
+        expect(quietRows(element)).toEqual(["House · 4 up to date", "Shed · 3 unreachable"]);
+        (all(element, ".quiet-sum")[1] as HTMLButtonElement).click();
         await element.updateComplete;
-        (one(element, ".off-line") as HTMLButtonElement).click();
+        (one(element, ".off-line .show") as HTMLButtonElement).click();
         await element.updateComplete;
         expect(all(element, ".grp-body.muted .row .name").map(text)).toEqual([...SHED].sort());
         expect(all(element, ".grp-body.muted .off-state").map(text)).toEqual(["Unreachable", "Unreachable", "Unreachable"]);
@@ -124,20 +134,20 @@ describe("updates-card", () => {
 
     it("opens the rows up to date from the switch at the bottom, a group with nothing waiting whole", async () => {
         const element = await card(home({ installed: "2026.2.0" }, undefined, { 0: WAITING }));
-        expect(all(element, ".grp-h").map(text)).toEqual(["House"]);
+        expect(all(element, ".grp-h").map(text)).toEqual(["House1"]);
         expect(all(element, ".row .name").map(text)).toEqual(["Kitchen plug"]);
         expect(text(one(element, ".switch"))).toBe("6 up to date Show");
 
-        (one(element, ".switch") as HTMLButtonElement).click();
+        (one(element, ".switch .show") as HTMLButtonElement).click();
         await element.updateComplete;
-        expect(all(element, ".grp-h").map(text)).toEqual(["House", "Shed"]);
+        expect(all(element, ".grp-h").map(text)).toEqual(["House1", "Shed"]);
         expect(all(element, ".row.sib .name").map(text)).toEqual(["Desk lamp", "Hall light", "Heat pump plug", ...[...SHED].sort()]);
         expect(text(one(element, ".switch"))).toBe("6 up to date Hide");
     });
 
     it("puts the line of devices out of reach at the end of its group, after the rows up to date", async () => {
         const element = await card(home({ installed: "2026.2.0" }, WAITING, { 1: { state: "unavailable" } }));
-        (one(element, ".switch") as HTMLButtonElement).click();
+        (one(element, ".switch .show") as HTMLButtonElement).click();
         await element.updateComplete;
         const house = all(element, ".group").find((g) => text(g.querySelector(".grp-h")) === "House")!;
         const order = [...house.querySelectorAll(".row.sib, .off-line")]
@@ -149,7 +159,7 @@ describe("updates-card", () => {
     it("bunches waiting devices of the same software and version, and lists them all when opened", async () => {
         const element = await card(home({ state: "on", installed: "2026.1.0", latest: "2026.2.0" }));
         expect(text(one(element, ".hd-sub"))).toBe("7 waiting for an update");
-        expect(one(element, ".hd .hd-icon.pending")?.getAttribute("icon")).toBe("mdi:arrow-up-circle-outline");
+        expect(one(element, ".hd .hd-icon.pending ha-icon")?.getAttribute("icon")).toBe("mdi:arrow-up-circle-outline");
         expect(all(element, ".sum").map(text)).toEqual(["Firmware4 2026.1.0 → 2026.2.0", "Firmware3 2026.1.0 → 2026.2.0"]);
         // A summary row has no install button of its own.
         expect(all(element, ".sum .install")).toHaveLength(0);
@@ -158,28 +168,6 @@ describe("updates-card", () => {
         expect(all(element, ".row .name").map(text)).toEqual([...SHED].sort());
         expect(all(element, ".row .install")).toHaveLength(3);
         expect(text(one(element, ".action"))).toBe("Update all");
-    });
-
-    it("keeps sliding while another fold still slides, and lets go once the last one ends", async () => {
-        const element = await card(home({ state: "on", installed: "2026.1.0", latest: "2026.2.0" }));
-        const sliding = () => element.shadowRoot!.querySelector("ha-card")!.classList.contains("sliding");
-        const end = (fold: HTMLElement) => {
-            const event = new Event("transitionend", { bubbles: true, composed: true }) as TransitionEvent;
-            Object.defineProperty(event, "propertyName", { value: "grid-template-rows" });
-            fold.dispatchEvent(event);
-        };
-        (all(element, ".sum")[0] as HTMLButtonElement).click();
-        (all(element, ".sum")[1] as HTMLButtonElement).click();
-        await element.updateComplete;
-        const [first, other] = element.shadowRoot!.querySelectorAll<HTMLElement>(".fold");
-        other!.getAnimations = () => [{}] as Animation[];
-        end(first!);
-        await element.updateComplete;
-        expect(sliding()).toBe(true);
-        other!.getAnimations = () => [];
-        end(other!);
-        await element.updateComplete;
-        expect(sliding()).toBe(false);
     });
 
     it("installs one row at a time, and calls update.install for that row alone", async () => {
@@ -199,7 +187,7 @@ describe("updates-card", () => {
         expect(text(one(element, ".pill.running"))).toBe("Updating");
         expect((all(element, ".install")[0] as HTMLButtonElement).disabled).toBe(true);
         expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha");
-        expect(one(element, ".hd .hd-icon.running.spin")?.getAttribute("icon")).toBe("mdi:sync");
+        expect(one(element, ".hd .hd-icon.running ha-icon.spin")?.getAttribute("icon")).toBe("mdi:sync");
         const beta = all(element, ".install").find((b) => b.getAttribute("aria-label")?.includes("Beta")) as HTMLButtonElement;
         expect(beta.disabled).toBe(true);
         beta.click();
@@ -220,7 +208,7 @@ describe("updates-card", () => {
         expect(all(element, ".install")).toHaveLength(0);
         expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/7 done");
         // The script alone, with no row installing yet, already turns the icon.
-        expect(one(element, ".hd .hd-icon.running")?.getAttribute("icon")).toBe("mdi:sync");
+        expect(one(element, ".hd .hd-icon.running ha-icon")?.getAttribute("icon")).toBe("mdi:sync");
 
         const actions: unknown[] = [];
         element.addEventListener("hass-action", (e) => actions.push((e as CustomEvent).detail));
@@ -241,156 +229,21 @@ describe("updates-card", () => {
     });
 
     it.each([
-        ["held to a height", undefined, { height: 300 }, ["fade-bottom"]],
-        ["held up to a limit", undefined, { max_height: 300 }, ["fade-bottom"]],
-        ["held by rows in a sections view", "grid", { grid_options: { rows: 4 } }, ["fade-bottom"]],
-        [
-            "held to a height with automatic rows in a sections view",
-            "grid",
-            { height: 300, grid_options: { rows: "auto" } },
-            ["fade-bottom"],
-        ],
-        ["held by the older layout options' rows in a sections view", "grid", { layout_options: { grid_rows: 4 } }, ["fade-bottom"]],
-        ["never in auto", undefined, {}, []],
-        ["never in auto with automatic rows in a sections view", "grid", { grid_options: { rows: "auto" } }, []],
-        ["never by grid rows outside a sections view", undefined, { grid_options: { rows: 4 } }, []],
-    ])("fades the bottom edge of a list that runs past it when %s", async (_name, layout, extra, expected) => {
+        ["outside a sections view", undefined, {}],
+        ["on rows in a sections view", "grid", { grid_options: { rows: 6 } }],
+        ["in a cell set to follow its card", "grid", { grid_options: { rows: "auto" } }],
+    ])("fades the bottom edge of a list that runs past it %s", async (_name, layout, extra) => {
         const element = await card(home({ state: "on", installed: "2026.1.0", latest: "2026.2.0" }), { ...CONFIG, ...extra }, layout);
         const list = one(element, ".list") as HTMLElement;
         Object.defineProperty(list, "scrollHeight", { value: 600, configurable: true });
         Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
         element.requestUpdate();
         await element.updateComplete;
-        expect(["fade-top", "fade-bottom"].filter((name) => list.classList.contains(name))).toEqual(expected);
+        expect(["fade-top", "fade-bottom"].filter((name) => list.classList.contains(name))).toEqual(["fade-bottom"]);
     });
 
-    it("fades the bottom edge of the groups' lines under a held card's line of those up to date, and lets go of them when the list opens", async () => {
-        const element = await quiet({ height: 300 });
-        const idle = one(element, ".idle") as HTMLElement;
-        Object.defineProperty(idle, "scrollHeight", { value: 600, configurable: true });
-        Object.defineProperty(idle, "clientHeight", { value: 200, configurable: true });
-        element.requestUpdate();
-        await element.updateComplete;
-        expect([...idle.classList].filter((name) => name.startsWith("fade"))).toEqual(["fades", "fade-bottom"]);
-        (one(element, ".switch.quiet") as HTMLElement).click();
-        await element.updateComplete;
-        expect(one(element, ".idle")).toBeNull();
-        expect([...idle.classList].filter((name) => name.startsWith("fade"))).toEqual([]);
-    });
-
-    it("fills its rows by its own parts, never by an element a theme adds to it", async () => {
-        const element = await quiet({}, "grid");
-        const haCard = one(element, "ha-card") as HTMLElement;
-        const box = (target: Element, height: number, width = 300) =>
-            (target.getBoundingClientRect = () => ({ top: 0, bottom: height, height, width }) as DOMRect);
-        Object.defineProperty(haCard, "clientWidth", { value: 300, configurable: true });
-        box(haCard, 56);
-        box(one(element, ".hd")!, 41);
-        box(one(element, ".hd-sub")!, 17);
-        const line = one(element, ".switch.quiet") as HTMLElement;
-        box(line, 44);
-        const fill = async () => {
-            (element as unknown as { fillRows(): void }).fillRows();
-            await element.updateComplete;
-            return haCard.getAttribute("style") ?? "";
-        };
-        const own = await fill();
-        expect(own).toMatch(/^min-height: \d+px/);
-        const themed = document.createElement("div");
-        box(themed, 500);
-        haCard.append(themed);
-        expect(await fill()).toBe(own);
-        box(line, 248);
-        expect(await fill()).not.toBe(own);
-    });
-
-    it("gives a held card's room to the picture shown while nothing waits, and keeps none it had", async () => {
-        const element = await quiet({ height: 300 }, "grid");
-        const haCard = one(element, "ha-card") as HTMLElement;
-        const box = (target: Element, height: number) =>
-            (target.getBoundingClientRect = () => ({ top: 0, bottom: height, height, width: 300 }) as DOMRect);
-        Object.defineProperty(haCard, "clientWidth", { value: 300, configurable: true });
-        box(haCard, 300);
-        box(one(element, ".hd")!, 41);
-        box(one(element, ".hd-sub")!, 17);
-        // The picture has grown into all the room but 20 px, which an earlier measure gave as spare room.
-        box(one(element, ".idle")!, 200);
-        Object.assign(element as unknown as { spare: number }, { spare: 20 });
-        (element as unknown as { fillRows(): void }).fillRows();
-        await element.updateComplete;
-        expect(haCard.getAttribute("style")).toBe("height: 300px");
-    });
-
-    // The parts add up to 120.4 px, a fraction over two rows, and then to 216 px drawn at 0.8, as a dialog opening draws it.
-    it.each([
-        ["a fraction of a pixel over a row, on the next one", 62.4, 1, "min-height: 184px; --uc-spare: 63px"],
-        ["drawn scaled, in the layout's pixels", 158, 0.8, "min-height: 248px; --uc-spare: 32px"],
-    ])("fills its rows %s", async (_name, quietLine, scale, style) => {
-        const element = await quiet({}, "grid");
-        const haCard = one(element, "ha-card") as HTMLElement;
-        const box = (target: Element, height: number, width = 300) =>
-            (target.getBoundingClientRect = () =>
-                ({ top: 0, bottom: height * scale, height: height * scale, width: width * scale }) as DOMRect);
-        Object.defineProperty(haCard, "clientWidth", { value: 300, configurable: true });
-        box(haCard, 56);
-        box(one(element, ".hd")!, 41);
-        box(one(element, ".hd-sub")!, 17);
-        box(one(element, ".switch.quiet")!, quietLine);
-        vi.spyOn(window, "getComputedStyle").mockImplementation(
-            (target) => ({ width: target === haCard ? "300px" : "0px", display: "block", order: "0" }) as unknown as CSSStyleDeclaration,
-        );
-        (element as unknown as { fillRows(): void }).fillRows();
-        vi.restoreAllMocks();
-        await element.updateComplete;
-        expect(haCard.getAttribute("style")).toBe(style);
-    });
-
-    it("grows up to a limit on its rows: the rows its content needs under the limit, and the limit on the rows over it", async () => {
-        const element = await quiet({ max_height: 600 }, "grid");
-        const haCard = one(element, "ha-card") as HTMLElement;
-        const box = (target: Element, height: number, width = 300) =>
-            (target.getBoundingClientRect = () => ({ top: 0, bottom: height, height, width }) as DOMRect);
-        Object.defineProperty(haCard, "clientWidth", { value: 300, configurable: true });
-        box(haCard, 56);
-        box(one(element, ".hd")!, 41);
-        box(one(element, ".hd-sub")!, 17);
-        const line = one(element, ".switch.quiet") as HTMLElement;
-        const fill = async (height: number) => {
-            box(line, height);
-            (element as unknown as { fillRows(): void }).fillRows();
-            await element.updateComplete;
-            return haCard.getAttribute("style") ?? "";
-        };
-        expect(await fill(44)).toMatch(/^max-height: 568px; min-height: (56|120|184)px; --uc-spare: \d+px$/);
-        expect(await fill(900)).toBe("max-height: 568px; min-height: 568px");
-    });
-
-    it.each([
-        ["with updates waiting", home(WAITING), CONFIG.groups!],
-        ["with no entities", home({ installed: "2026.2.0" }), [{ name: "Nothing", entities: ["update.not_there"] }]],
-    ])("held to a set height, shows no check %s", async (_name, hass, groups) => {
-        const element = await card(hass, { ...CONFIG, groups, height: 300 });
-        expect(one(element, ".idle")).toBeNull();
-    });
-
-    it("lets go of the list's fade when the card goes from held to auto, and fades it again when held again", async () => {
-        const element = await card(home({ state: "on", installed: "2026.1.0", latest: "2026.2.0" }), { ...CONFIG, height: 300 });
-        const list = one(element, ".list") as HTMLElement;
-        Object.defineProperty(list, "scrollHeight", { value: 600, configurable: true });
-        Object.defineProperty(list, "clientHeight", { value: 200, configurable: true });
-        element.requestUpdate();
-        await element.updateComplete;
-        expect([...list.classList].filter((name) => name.startsWith("fade"))).toEqual(["fades", "fade-bottom"]);
-        element.setConfig({ type: "custom:updates-card", ...CONFIG } as UpdatesCardConfig);
-        await element.updateComplete;
-        expect([...list.classList].filter((name) => name.startsWith("fade"))).toEqual([]);
-        element.setConfig({ type: "custom:updates-card", ...CONFIG, height: 300 } as UpdatesCardConfig);
-        await element.updateComplete;
-        expect([...list.classList].filter((name) => name.startsWith("fade"))).toEqual(["fades", "fade-bottom"]);
-    });
-
-    /** The card with nothing waiting, these entities out of reach, and its list opened when asked. */
-    async function quiet(config: Partial<UpdatesCardConfig>, layout?: string, down: string[] = [], open = false): Promise<UpdatesCard> {
+    /** The card with nothing waiting and these entities out of reach. */
+    async function quiet(config: Partial<UpdatesCardConfig>, layout?: string, down: string[] = []): Promise<UpdatesCard> {
         const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, ...config }, layout);
         const states = { ...element.hass!.states };
         for (const id of down) {
@@ -399,73 +252,14 @@ describe("updates-card", () => {
         Object.defineProperty(element, "hass", { configurable: true, value: { ...element.hass!, states } });
         element.requestUpdate();
         await element.updateComplete;
-        if (open) {
-            (one(element, ".switch.quiet") as HTMLElement).click();
-            await element.updateComplete;
-        }
         return element;
     }
 
-    // Only a height that is set leaves room to fill. One that fits the content, or grows up to a limit, has none.
-    it.each([
-        ["fitting its content", {}, undefined, false, false],
-        ["growing up to a limit", { max_height: 300 }, undefined, false, false],
-        ["at a fixed height", { height_mode: "fixed" as const, height: 300 }, undefined, false, true],
-        ["at a fixed height, opened", { height: 300 }, undefined, true, false],
-        ["on rows set in the layout tab", { grid_options: { rows: 4 } }, "grid", false, true],
-        ["on rows set in the layout tab, opened", { grid_options: { rows: 4 } }, "grid", true, false],
-        ["on automatic rows, growing up to a limit", { max_height: 300, grid_options: { rows: "auto" } }, "grid", false, false],
-        ["on automatic rows, at a fixed height", { height: 300, grid_options: { rows: "auto" } }, "grid", false, true],
-        ["on automatic rows, fitting its content", { grid_options: { rows: "auto" } }, "grid", false, false],
-        ["on rows set in the layout tab, which win over a limit", { max_height: 300, grid_options: { rows: 4 } }, "grid", false, true],
-        ["on rows set in the layout tab's older form", { layout_options: { grid_rows: 4 } }, "grid", false, true],
-    ])("with nothing waiting, shows a check under its line %s only when held to a set height", async (_name, extra, layout, open, idle) => {
-        const element = await quiet(extra as Partial<UpdatesCardConfig>, layout, [], open);
-        expect(one(element, ".idle") !== null).toBe(idle);
-        expect(one(element, ".idle-icon") !== null).toBe(idle);
-        expect(one(element, ".switch.quiet")!.getAttribute("aria-expanded")).toBe(open ? "true" : "false");
-        expect(all(element, ".list .row").length > 0).toBe(open);
-    });
-
-    it("makes the check under its line large only while the room fits it with its lines", async () => {
-        const element = await quiet({ height: 300 });
-        const idle = one(element, ".idle") as HTMLElement;
-        const lines = one(element, ".idle-lines") as HTMLElement;
-        lines.style.height = "40px";
-        const style = getComputedStyle(idle);
-        const extra = (parseFloat(style.paddingTop) || 0) + (parseFloat(style.paddingBottom) || 0) + (parseFloat(style.rowGap) || 0);
-        const large = async (room: number) => {
-            Object.defineProperty(idle, "clientHeight", { value: room + extra, configurable: true });
-            element["measureIdle"]();
-            await element.updateComplete;
-            return one(element, ".idle-icon")!.classList.contains("large");
-        };
-        // 100 px of check, 20 px under it and 40 px of lines
-        expect(await large(160)).toBe(true);
-        expect(await large(159)).toBe(false);
-        expect(await large(200)).toBe(true);
-    });
-
-    it("makes the check under its line large at once while the list still slides shut, by the room it will have", async () => {
-        const element = await quiet({ height: 300 });
-        const idle = one(element, ".idle") as HTMLElement;
-        (one(element, ".idle-lines") as HTMLElement).style.height = "40px";
-        Object.defineProperty(idle, "clientHeight", { value: 0, configurable: true });
-        // The shut list and its fold still drawn 200 px tall, which all goes to the room once the fold has slid shut.
-        const drawn = () => ({ height: 200, top: 0, bottom: 200 }) as DOMRect;
-        const list = one(element, ".list") as HTMLElement;
-        list.getBoundingClientRect = drawn;
-        list.querySelector<HTMLElement>(":scope > .fold")!.getBoundingClientRect = drawn;
-        element["measureIdle"]();
-        await element.updateComplete;
-        expect(one(element, ".idle-icon")!.classList.contains("large")).toBe(true);
-    });
-
-    // A named group with devices has a line of its own. Groups without a name share one line, counting each device once. A
-    // card with no named group that has devices gets a line only for each row that tells when it last reported, and these don't.
+    // A named group with devices has a row of its own. Groups without a name share one row, named by its count, where each
+    // device counts once.
     it.each([
         ["two named groups", CONFIG.groups!, ["update.shed_2"], ["House · 4 up to date", "Shed · 2 up to date · 1 unreachable"]],
-        ["one group without a name", [{ integration: "esphome" }], ["update.shed_2"], []],
+        ["one group without a name", [{ integration: "esphome" }], ["update.shed_2"], ["6 up to date · 1 unreachable"]],
         [
             "two groups without names",
             [
@@ -473,7 +267,7 @@ describe("updates-card", () => {
                 { integration: "esphome", areas: ["cabin"] },
             ],
             ["update.shed_2"],
-            [],
+            ["6 up to date · 1 unreachable"],
         ],
         [
             "a named group and one without a name",
@@ -524,7 +318,7 @@ describe("updates-card", () => {
             "a named group with no devices and one without a name",
             [{ name: "Nothing", entities: ["update.not_there"] }, { integration: "esphome" }],
             [],
-            [],
+            ["7 up to date"],
         ],
         [
             "a named group with no devices and one with them",
@@ -542,75 +336,88 @@ describe("updates-card", () => {
             ["House · 4 up to date"],
         ],
         [
-            "a device both a named group and one without a name hold, counted on both lines as both groups list it",
+            "a device both a named group and one without a name hold, counted on both rows as both groups list it",
             [{ name: "House", integration: "esphome", exclude_areas: ["cabin"] }, { entities: ["update.house_0", "update.shed_0"] }],
             [],
             ["House · 4 up to date", "2 up to date"],
         ],
-    ])("held with nothing waiting, sums up %s under its line", async (_name, groups, down, lines) => {
-        const element = await quiet({ groups, height: 300 }, undefined, down);
-        expect(one(element, ".idle-icon")).not.toBeNull();
-        expect(all(element, ".idle-line").map(text)).toEqual(lines);
-        expect(all(element, ".idle-line span").map((span) => span.getAttribute("title"))).toEqual(lines);
+    ])("with nothing waiting, sums up %s", async (_name, groups, down, rows) => {
+        const element = await quiet({ groups }, undefined, down);
+        expect(quietRows(element)).toEqual(rows);
     });
 
-    it("gives every text a held card may cut short its own text as a tooltip", async () => {
-        const quietCard = await quiet({ height: 300 });
-        for (const selector of [".hd-title", ".hd-sub", ".switch-text"]) {
+    it("gives every text the card may cut short its own text as a tooltip", async () => {
+        const quietCard = await quiet({});
+        for (const selector of [".hd-title", ".hd-sub", ".quiet-sum .name"]) {
             const element = one(quietCard, selector)!;
             expect(element.getAttribute("title")).toBe(text(element));
         }
         // The house's devices wait and the shed's are up to date, so the line of those up to date is there too.
-        const waiting = await card(home(WAITING, { installed: "2026.2.0" }), { ...CONFIG, height: 300 });
+        const waiting = await card(home(WAITING, { installed: "2026.2.0" }), CONFIG);
         for (const selector of [".hd-title", ".hd-sub", ".grp-name", ".switch-text"]) {
             const element = one(waiting, selector)!;
             expect(element.getAttribute("title")).toBe(text(element));
         }
     });
 
-    it.each([
-        ["a whole section", {}, 4, 189],
-        ["twelve columns", { grid_options: { columns: 12 } }, 4, 189],
-        ["nine columns, where a row's name and versions take three lines", { grid_options: { columns: 9 } }, 4, 203],
-        ["six columns, where they take six", { grid_options: { columns: 6 } }, 4, 247],
-        ["the older form's two columns of six", { layout_options: { grid_columns: 2 } }, 4, 247],
-        ["a whole section in the older form", { layout_options: { grid_columns: "full" } }, 4, 189],
-    ])(
-        "asks a sections view on %s for the rows its header, one row and the bottom line need, and is never held lower",
-        async (_name, layout, rows, height) => {
-            const element = await card(home({ installed: "2026.2.0" }), {
-                ...CONFIG,
-                ...layout,
-                height: 100,
-            } as Partial<UpdatesCardConfig>);
-            expect(element.getGridOptions()).toMatchObject({ rows: "auto", min_rows: rows });
-            expect(one(element, "ha-card")!.getAttribute("style")).toBe(`height: ${height}px`);
-        },
-    );
-
-    it.each([
-        ["a maximum height", undefined, { max_height: 300 }, "max-height: 300px"],
-        ["a fixed height", undefined, { height_mode: "fixed" as const, height: 240, max_height: 300 }, "height: 240px"],
-        ["grid rows in a sections view win over it", "grid", { max_height: 300, grid_options: { rows: 6 } }, "height: 100%"],
-        ["automatic grid rows round it down to the rows", "grid", { max_height: 300, grid_options: { rows: "auto" } }, "max-height: 248px"],
-        ["neither", undefined, {}, ""],
-    ])("sizes itself by %s", async (_name, layout, extra, style) => {
-        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, ...extra }, layout);
-        expect(one(element, "ha-card")!.getAttribute("style") ?? "").toBe(style);
+    it("leaves its rows to its content in a sections view unless it has rows of its own", async () => {
+        const element = await card(home({ installed: "2026.2.0" }));
+        expect(element.getGridOptions()).toEqual({ columns: 12, min_columns: 6, min_rows: 5 });
+        const taller = await card(home({ installed: "2026.2.0" }), { ...CONFIG, rows: 7 });
+        expect(taller.getGridOptions()).toMatchObject({ rows: 7, min_rows: 5 });
     });
 
-    it("refuses a height that isn't a positive number of pixels, and an unknown height mode, with an error about the height", () => {
+    it.each([
+        ["follows its content outside a sections view, its list four rows at most", undefined, {}, "--uc-list: 256px", "follows"],
+        ["follows its content with the list's rows from its config", undefined, { list_rows: 2 }, "--uc-list: 128px", "follows"],
+        ["is held to its own rows in pixels outside a sections view", undefined, { rows: 7 }, "height: 440px", "held"],
+        ["follows its content in a sections view", "grid", {}, "--uc-list: 256px", "follows"],
+        ["follows its content in a cell set to follow its card", "grid", { grid_options: { rows: "auto" } }, "--uc-list: 256px", "follows"],
+        ["fills its cell on rows set in the layout tab", "grid", { grid_options: { rows: 8 } }, "height: 100%", "held"],
+        ["fills its cell on rows set in the layout tab's older form", "grid", { layout_options: { grid_rows: 8 } }, "height: 100%", "held"],
+        [
+            "is held to its own rows in a cell set to follow its card",
+            "grid",
+            { rows: 7, grid_options: { rows: "auto" } },
+            "height: 440px",
+            "held",
+        ],
+    ])("%s", async (_name, layout, extra, style, mode) => {
+        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, ...extra } as Partial<UpdatesCardConfig>, layout);
+        expect(one(element, "ha-card")!.getAttribute("style")).toBe(style);
+        expect(one(element, "ha-card")!.classList.contains(mode)).toBe(true);
+    });
+
+    it("ends on a whole row while it follows its content in a sections view", async () => {
+        // 90 px of header and line with a list of 30: two rows hold it.
+        expect(filledHeights(90, 30, 256)).toEqual({ card: 120 });
+        expect(filledHeights(90, 31, 256)).toEqual({ card: 184 });
+        // A list past its greatest height scrolls, and gets what the whole row leaves over.
+        expect(filledHeights(90, 400, 256)).toEqual({ card: 376, list: 286 });
+        // Elsewhere there are no rows to end on.
+        const element = await card(home({ installed: "2026.2.0" }), CONFIG, "");
+        element["fillRows"]();
+        expect((one(element, "ha-card") as HTMLElement).style.minHeight).toBe("");
+    });
+
+    it("refuses the height options it had before rows, naming them, and rows that aren't a whole number of at least five", () => {
         const element = document.createElement("updates-card");
         const config = (extra: Record<string, unknown>) => ({ type: "custom:updates-card", ...CONFIG, ...extra }) as UpdatesCardConfig;
-        const error = translate(browserLanguage(), "common.invalid_height");
-        expect(error).toMatch(/^Invalid height\./);
-        for (const value of ["300px", 0, -10]) {
-            expect(() => element.setConfig(config({ max_height: value }))).toThrow(error);
-            expect(() => element.setConfig(config({ height: value }))).toThrow(error);
+        expect(() => element.setConfig(config({ height_mode: "max", max_height: 300 }))).toThrow(/in use, height_mode, max_height\./);
+        expect(() => element.setConfig(config({ row_step: "half" }))).toThrow(/in use, row_step\./);
+        expect(() => element.setConfig(config({ height: null }))).toThrow(/in use, height\./);
+        expect(() => element.setConfig(config({ scroll_indicator: "fade" }))).toThrow(/in use, scroll_indicator\./);
+        for (const value of [0, 1.5, "2"]) {
+            expect(() => element.setConfig(config({ list_rows: value }))).toThrow(translate(browserLanguage(), "common.invalid_list_rows"));
         }
-        expect(() => element.setConfig(config({ height_mode: "tall" }))).toThrow(error);
-        // Left empty in YAML, each is unset.
-        expect(() => element.setConfig(config({ height_mode: null, height: null, max_height: null }))).not.toThrow();
+        expect(() => element.setConfig(config({ list_rows: 1 }))).not.toThrow();
+        const error = translate(browserLanguage(), "common.invalid_rows").replace("{min}", "5");
+        for (const value of [4, 5.5, "6", 0]) {
+            expect(() => element.setConfig(config({ rows: value }))).toThrow(error);
+        }
+        // Left empty in YAML, it is unset.
+        expect(() => element.setConfig(config({ rows: null }))).not.toThrow();
+        expect(() => element.setConfig(config({ rows: 5 }))).not.toThrow();
     });
 });
 
@@ -691,7 +498,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a group, when its last waiting row leaves while the rest are open",
             before: house({ 0: WAITING }),
-            open: (e: UpdatesCard) => click(e, one(e, ".switch")!),
+            open: (e: UpdatesCard) => click(e, one(e, ".switch .show")!),
             after: house({}),
             pick: (e: UpdatesCard) => named(e, ".group", "House"),
             then: (_e: UpdatesCard, group: Element) => expect(shown(rowIn(group, "Hall light"))).toBe(true),
@@ -713,7 +520,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a group, when its first row starts waiting while the rest are open",
             before: house({}),
-            open: (e: UpdatesCard) => click(e, one(e, ".switch")!),
+            open: (e: UpdatesCard) => click(e, one(e, ".switch .show")!),
             after: house({ 0: WAITING }),
             pick: (e: UpdatesCard) => named(e, ".group", "House"),
             then: (_e: UpdatesCard, group: Element) => expect(shown(rowIn(group, "Hall light"))).toBe(true),
@@ -735,7 +542,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a group, when a device of it goes out of reach while the rest are open",
             before: house({}),
-            open: (e: UpdatesCard) => click(e, one(e, ".switch")!),
+            open: (e: UpdatesCard) => click(e, one(e, ".switch .show")!),
             after: house({ 0: AWAY }),
             pick: (e: UpdatesCard) => named(e, ".group", "House"),
             then: (_e: UpdatesCard, group: Element) => expect(shown(rowIn(group, "Hall light"))).toBe(true),
@@ -743,7 +550,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a group, when its only device out of reach comes back while the rest are open",
             before: house({ 0: AWAY }),
-            open: (e: UpdatesCard) => click(e, one(e, ".switch")!),
+            open: (e: UpdatesCard) => click(e, one(e, ".switch .show")!),
             after: house({}),
             pick: (e: UpdatesCard) => named(e, ".group", "House"),
             then: (_e: UpdatesCard, group: Element) => expect(shown(rowIn(group, "Hall light"))).toBe(true),
@@ -751,7 +558,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a row up to date, when a row before it starts waiting",
             before: house({}),
-            open: (e: UpdatesCard) => click(e, one(e, ".switch")!),
+            open: (e: UpdatesCard) => click(e, one(e, ".switch .show")!),
             after: house({ 2: WAITING }),
             pick: (e: UpdatesCard) => named(e, ".row.sib", "Hall light"),
             then: (_e: UpdatesCard, row: Element) => expect(text(row.querySelector(".name"))).toBe("Hall light"),
@@ -766,7 +573,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a row out of reach, when a row before it goes away",
             before: house({ 1: AWAY }),
-            open: (e: UpdatesCard) => click(e, named(e, ".off-line", "")),
+            open: (e: UpdatesCard) => click(e, named(e, ".off-line", "").querySelector(".show")!),
             after: house({ 1: AWAY, 2: AWAY }),
             pick: (e: UpdatesCard) => named(e, ".row", "Hall light"),
             then: (_e: UpdatesCard, row: Element) => expect(text(row.querySelector(".name"))).toBe("Hall light"),
@@ -775,8 +582,8 @@ describe("updates-card's own elements", () => {
             name: "a row out of reach while nothing waits, when a row before it goes away",
             before: home(CURRENT, CURRENT, { 1: AWAY }),
             open: async (e: UpdatesCard) => {
-                await click(e, one(e, ".switch.quiet")!);
-                await click(e, named(e, ".off-line", ""));
+                await click(e, one(e, ".quiet-sum")!);
+                await click(e, named(e, ".off-line", "").querySelector(".show")!);
             },
             after: home(CURRENT, CURRENT, { 1: AWAY, 2: AWAY }),
             pick: (e: UpdatesCard) => named(e, ".row", "Hall light"),
@@ -785,7 +592,7 @@ describe("updates-card's own elements", () => {
         {
             name: "a row up to date while nothing waits, when a row before it goes away",
             before: home(CURRENT),
-            open: (e: UpdatesCard) => click(e, one(e, ".switch.quiet")!),
+            open: (e: UpdatesCard) => click(e, one(e, ".quiet-sum")!),
             after: home(CURRENT, CURRENT, { 2: AWAY }),
             pick: (e: UpdatesCard) => named(e, ".row.sib", "Hall light"),
             then: (_e: UpdatesCard, row: Element) => expect(text(row.querySelector(".name"))).toBe("Hall light"),

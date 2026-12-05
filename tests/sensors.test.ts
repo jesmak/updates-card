@@ -204,13 +204,13 @@ describe("updates-card with count and problem sensors", () => {
         await element.updateComplete;
         expect(all(element, ".row .alert")).toHaveLength(1);
         expect(text(all(element, ".hd-sub")[0])).toBe("1 needing attention");
-        expect(element.shadowRoot!.querySelector(".hd .hd-icon.problem")?.getAttribute("icon")).toBe("mdi:alert-circle-outline");
+        expect(element.shadowRoot!.querySelector(".hd .hd-icon.problem ha-icon")?.getAttribute("icon")).toBe("mdi:alert-circle-outline");
     });
 
     it("counts problems apart from updates in its status line", async () => {
         const element = await card(servers(), { groups: [GROUP] });
         expect(text(all(element, ".hd-sub")[0])).toBe("2 waiting for an update · 1 needing attention");
-        expect(element.shadowRoot!.querySelector(".hd .hd-icon.pending")?.getAttribute("icon")).toBe("mdi:arrow-up-circle-outline");
+        expect(element.shadowRoot!.querySelector(".hd .hd-icon.pending ha-icon")?.getAttribute("icon")).toBe("mdi:arrow-up-circle-outline");
     });
 
     it("says all is up to date when its groups hold only problem sensors that are off", async () => {
@@ -227,28 +227,30 @@ describe("updates-card with count and problem sensors", () => {
         expect(all(element, ".qty.old").map(text)).toEqual(["3 packages"]);
     });
 
-    it("held with nothing waiting and no group named, gives a line only to each row that tells when it reported", async () => {
+    it("with nothing waiting, gives a line under its group's row to each row that tells when it reported", async () => {
         const hass = reporting(new Date(Date.now() - 2.5 * 3_600_000).toISOString(), new Date(Date.now() - 30 * 60_000).toISOString());
         hass.states["sensor.media_packages"] = { ...hass.states["sensor.media_packages"]!, state: "unavailable" };
-        const element = await card(hass, { groups: [REPORTING], height: 300 });
-        expect(all(element, ".idle-line").map(text)).toEqual([
+        const element = await card(hass, { groups: [REPORTING] });
+        expect(all(element, ".report").map(text)).toEqual([
             "Media box · Unreachable · reported 30 minutes ago",
             "Web server · reported 2 hours ago",
         ]);
     });
 
-    it("held with nothing waiting, gives a named group's rows that tell when they reported muted lines under the group's", async () => {
+    it("with nothing waiting, gives a named group's rows that tell when they reported lines under the group's name", async () => {
         const hass = reporting(new Date(Date.now() - 2.5 * 3_600_000).toISOString(), undefined);
-        const element = await card(hass, { groups: [{ ...REPORTING, name: "Servers" }], height: 300 });
-        expect(all(element, ".idle-line").map(text)).toEqual(["Servers · 3 up to date", "Web server · reported 2 hours ago"]);
-        expect(all(element, ".idle-line.sub").map(text)).toEqual(["Web server · reported 2 hours ago"]);
+        const element = await card(hass, { groups: [{ ...REPORTING, name: "Servers" }] });
+        expect(text(all(element, ".quiet-sum .name")[0])).toBe("Servers");
+        expect(text(all(element, ".quiet-sum .tally")[0])).toBe("3 up to date");
+        expect(all(element, ".report").map(text)).toEqual(["Web server · reported 2 hours ago"]);
+        expect(all(element, ".report").map((line) => line.getAttribute("title"))).toEqual(["Web server · reported 2 hours ago"]);
     });
 
     it("moves the time since a report on by itself while nothing else changes, and stops its clock when taken off the page", async () => {
         vi.useFakeTimers({ now: Date.parse("2026-10-22T12:00:00Z"), toFake: ["Date", "setInterval", "clearInterval"] });
         try {
-            const element = await card(reporting("2026-10-22T09:10:00Z", undefined), { groups: [REPORTING], height: 300 });
-            const line = () => text(all(element, ".idle-line").at(-1));
+            const element = await card(reporting("2026-10-22T09:10:00Z", undefined), { groups: [REPORTING] });
+            const line = () => text(all(element, ".report").at(-1));
             expect(line()).toBe("Web server · reported 2 hours ago");
             await vi.advanceTimersByTimeAsync(11 * 60_000);
             await element.updateComplete;

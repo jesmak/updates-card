@@ -1,7 +1,7 @@
 {
     "name": "updates-card",
-    "version": "1.3.0",
-    "description": "Home Assistant dashboard card for update entities, in groups, folded to one line when nothing is waiting",
+    "version": "2.0.0",
+    "description": "Home Assistant dashboard card for update entities, in a list and in groups, such as by integration or area",
     "keywords": [
         "home-assistant",
         "homeassistant",

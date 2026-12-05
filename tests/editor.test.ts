@@ -93,6 +93,17 @@ describe("the group list", () => {
         expect(sent()).toEqual([{ name: "A" }]);
         expect(open()).toBeUndefined();
     });
+
+    it("keeps the open group open when a group before it is removed", async () => {
+        const { element, click, sent } = await editor({ groups: [{ name: "A" }, { name: "B", integration: "esphome" }] });
+        await click(".item .pick", 1);
+        // The first group's remove button, the last of its actions.
+        const acts = element.shadowRoot!.querySelectorAll(".item:not(.open) .act");
+        (acts[acts.length - 1] as HTMLElement).click();
+        await element.updateComplete;
+        expect(sent()!.map((group) => group.name)).toEqual(["B"]);
+        expect(element.shadowRoot!.querySelector(".item.open b")?.textContent).toBe("B");
+    });
 });
 
 describe("sending", () => {

@@ -1,6 +1,6 @@
 # Updates card
 
-Home Assistant dashboard card for update entities, in groups, folded away under one line when nothing is waiting.
+Home Assistant dashboard card for update entities, in a list and in groups, such as by integration or area.
 
 [![GitHub Release][releases-shield]][releases] [![GitHub Release Date][release-date-shield]][releases] [![Downloads][downloads-shield]][releases] [![Marketplace][marketplace-shield]][marketplace] [![License][license-shield]](LICENSE)
 
@@ -17,7 +17,7 @@ A card for Home Assistant's `update` entities, such as the firmware of ESPHome, 
 Home Assistant itself, or anything else that has an update entity. It shows them in groups you choose, by integration, by area or
 by a list of entities.
 
-Most of the time everything is up to date, and the card says so under a check, with a line that opens to the devices. When updates come in, each
+Most of the time everything is up to date, and the card says so in its header, with a row for each group that opens to its devices. When updates come in, each
 group shows only what is waiting. When many devices wait for the same release, as every ESPHome device does when
 ESPHome releases, they fold into one row that opens to them all.
 
@@ -47,20 +47,24 @@ a problem sensor that says something needs attention.
 
 ## Options
 
-Every option can be set in the card's visual editor, except `height_mode`, `height` and `max_height`, which are set in
-YAML. In a sections view the layout tab sets the card's height. They are for where there is no layout tab, such as a
-masonry or panel view, or a stack or other card the card is inside, even in a sections view.
+Every option can be set in the card's visual editor, except the two [set in YAML only](#options-set-in-yaml-only).
 
-| Name               | Type   | Description                                                                                                                                                                                                                                                                                                      | Default                                                                         |
-| ------------------ | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `title`            | string | The card's title. Set empty (`""`), the card has none, and its status line takes the title's place beside the icon                                                                                                                                                                                               | "Updates" in the viewer's language                                              |
-| `groups`           | list   | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                                                                                                           |                                                                                 |
-| `install_action`   | action | What the **Update all** button does, as any dashboard action. A script is followed while it runs (below). Without it, there is no such button                                                                                                                                                                    |                                                                                 |
-| `height_mode`      | string | How tall the card is. `auto` fits its content, `fixed` keeps it at `height`, `max` lets it grow up to `max_height`. In `fixed` and `max` the list scrolls. A height in grid rows, set in the layout tab of a sections view, is used instead                                                                      | `fixed` when `height` is set, `max` when only `max_height` is, otherwise `auto` |
-| `height`           | number | The card's height in pixels, for `fixed`                                                                                                                                                                                                                                                                         |                                                                                 |
-| `max_height`       | number | The card's greatest height in pixels, for `max`                                                                                                                                                                                                                                                                  |                                                                                 |
-| `row_step`         | string | How the card rounds its height on automatic rows in a sections view, with `height_mode` `auto` or `max`. `full` rounds up to whole rows, with the room left over under the header, and `half` to half rows, which saves space but may leave the cards under it half a row off the rows of the sections beside it | `full`                                                                          |
-| `scroll_indicator` | string | How the list, or the lines under the check when nothing is waiting, show that there are more when they scroll in a card held to a height. `both` fades the edges where they run on and shows a thin scrollbar, `fade` only fades the edges, `scrollbar` only shows the scrollbar                                 | `both`                                                                          |
+| Name                | Type    | Description                                                                                                                                                                                                                     | Default                            |
+| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `title`             | string  | The card's title. Set empty (`""`), the card has none, and its status line takes the title's place beside the icon                                                                                                              | "Updates" in the viewer's language |
+| `groups`            | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                    |
+| `install_action`    | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                    |
+| `hide_quiet_groups` | boolean | While nothing is waiting, the card shrinks to its header and one line that opens to every device. Otherwise each group has a row of its own                                                                                     | `false`                            |
+| `list_rows`         | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                |
+
+### Options set in YAML only
+
+These are for a dashboard fitted by hand, such as a wall display. The visual editor leaves them as they are.
+
+| Name             | Type    | Description                                                                                                                                                                                    | Default |
+| ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| `rows`           | number  | Holds the card to this many rows of a sections view, 5 or more, where there is no layout tab to do it, such as a masonry or panel view or a stack. Rows set in the layout tab are used instead |         |
+| `hide_scrollbar` | boolean | Hides the list's scrollbar. The list still fades at the edge where it runs on                                                                                                                  | `false` |
 
 ### Group options
 
@@ -83,15 +87,15 @@ As a list, `entities` holds exactly the entities given, shown sorted by name. Be
 sensors that count waiting updates and binary sensors that tell of a problem (below). Each is an entity id, or an object
 with the entity and the options its row reads:
 
-| Name                 | Type   | For                     | Description                                                                                                        |
-| -------------------- | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `entity`             | string | All                     | The entity                                                                                                         |
-| `name`               | string | All                     | The row's name, instead of the one the card gives it                                                               |
-| `list_attribute`     | string | Count sensors           | The attribute that lists what waits                                                                                |
-| `reason_attribute`   | string | Problem sensors         | The attribute that tells what the problem is, as a text or a list of them                                          |
-| `age_attribute`      | string | Update entities, counts | The attribute that tells how many days the oldest update has waited                                                |
-| `age_days`           | number | Update entities, counts | From how many days on, by `age_attribute`, the row's version or count is shown in orange                           |
-| `reported_attribute` | string | All                     | The attribute that tells when the entity's source last reported, as a date and time. Shown under the check (below) |
+| Name                 | Type   | For                     | Description                                                                                                              |
+| -------------------- | ------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `entity`             | string | All                     | The entity                                                                                                               |
+| `name`               | string | All                     | The row's name, instead of the one the card gives it                                                                     |
+| `list_attribute`     | string | Count sensors           | The attribute that lists what waits                                                                                      |
+| `reason_attribute`   | string | Problem sensors         | The attribute that tells what the problem is, as a text or a list of them                                                |
+| `age_attribute`      | string | Update entities, counts | The attribute that tells how many days the oldest update has waited                                                      |
+| `age_days`           | number | Update entities, counts | From how many days on, by `age_attribute`, the row's version or count is shown in orange                                 |
+| `reported_attribute` | string | All                     | The attribute that tells when the entity's source last reported, as a date and time. Shown under the group's row (below) |
 
 Update entities hidden in Home Assistant are left out, except when listed in `entities`. Sensors and binary sensors are
 taken only from `entities`, never by the filters.
@@ -101,15 +105,18 @@ names of all rows, still work. The visual editor writes them in the shape above 
 
 ## What it shows
 
-<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/folded-light.png#gh-light-mode-only" width="460" alt="With nothing waiting, a check before the title, All up to date under it, and a line counting the ten devices up to date with Show">
-<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/folded-dark.png#gh-dark-mode-only" width="460" alt="With nothing waiting, a check before the title, All up to date under it, and a line counting the ten devices up to date with Show">
+<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/folded-light.png#gh-light-mode-only" width="460" alt="With nothing waiting, a check before the title, All up to date under it, and a row for each of the two groups counting its devices up to date">
+<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/folded-dark.png#gh-dark-mode-only" width="460" alt="With nothing waiting, a check before the title, All up to date under it, and a row for each of the two groups counting its devices up to date">
 
-**Nothing waiting.** A check before the title, the status line, and a line counting the devices up to date. Tapping
-its **Show** opens every update entity, muted, by group, with its version.
+**Nothing waiting.** A check before the title, the status line, and a row for each group with how many of its devices
+are up to date and how many are unreachable. Tapping a row opens the group's update entities, muted, with their
+versions. The groups without a name share one row. Each row whose `reported_attribute` tells when its source last
+reported has a line under its group's row, saying how long ago that was. With `hide_quiet_groups` on, there is one line
+counting the devices up to date instead, and its **Show** opens them all by group.
 
 **The icon before the title** tells the card's state at a glance, in the theme's colours. It is a check while nothing
 waits, an arrow while updates do, a spinning one while something installs, and a red alert after an install that
-failed. With nothing waiting it turns into an orange cut connection while a device is unreachable. When only a problem
+failed. With nothing waiting it turns into an orange minus sign while a device is unreachable. When only a problem
 sensor is on, it is an orange alert.
 
 **Updates waiting.** Each group shows the rows with an update, with the version installed and the one available. A
@@ -158,25 +165,37 @@ entity disabled. Such a device shows once its update entity is enabled in the de
 
 ## Sizes
 
-The card takes a whole section by default and can be made as narrow as half of one. Below 300 pixels, the **Update
-all** button shows only its icon. From 700 pixels on, the groups go side by side, two to a row.
+The card takes a whole section by default and can be made as narrow as half of one. Where the **Update
+all** button's text would cut the title short, the button shows only its icon. Below 400 pixels the card's padding is
+smaller. From 700 pixels on, the groups go side by side, two to a row.
 
-Held to a height, by `height_mode` or by rows in a sections view, the header, the status line and the line of those up
-to date stay in view and the groups scroll between them. The title, the status line, the group names and that line then
-keep to one line each, cut short with an ellipsis when they are longer, with the whole text as a tooltip. The card never
-gets lower than these and one group's first row need, which is four rows in a sections view. Longer names and versions scroll the rest of the first row
-with the list. While an **Update all** script runs, its progress bar takes its room from the list.
+The card's height follows its content, as long as nothing holds it. With nothing waiting it is its header and the
+groups' rows. With updates waiting, the list grows to `list_rows` rows of a sections view, four by default, and scrolls
+from there on. In a sections view the card always ends on a whole row.
 
-With nothing waiting, a card held to a set height, fixed or in rows, shows a check under the line of those up to date,
-with a line for each named group with devices saying how many of them are up to date and how many are unreachable. The groups without a
-name share a line when a named group has one too. Each row whose `reported_attribute` tells when
-its source last reported gets a line of its own under its group's, muted, saying how long ago that was, and whether the row is
-unreachable. When no group with devices has a name, those lines are the only ones, and rows without the attribute get none. When
-there are more lines than fit, they scroll.
+The card is held to a height by rows set in the layout tab of a sections view, five at least, or by `rows` where there
+is no layout tab. Then it is that tall whatever it shows, and the list has the room the rest leaves. Outside a sections
+view a row is 56 pixels with 8 pixels between two, so five rows are 312 pixels.
 
-On automatic rows in a sections view the card takes whole rows, so the cards under it stay on the rows, or with
-`row_step: half` half rows. The room left over goes under the status line. With `max_height`, it grows the same way up
-to that height rounded down to its rows, so it stays on the rows when it reaches it too.
+The header, the status line and the line of those up to date stay in view and the groups scroll between them. The
+title, the status line, the group names and that line keep to one line each, cut short with an ellipsis when they are
+longer, with the whole text as a tooltip.
+
+## Upgrading from 1.x
+
+A card with `height_mode`, `height`, `max_height`, `row_step` or `scroll_indicator` shows an error that names them
+until they are removed.
+
+- **`height_mode: max` with `max_height`** becomes `list_rows`, the list's greatest height in rows of 64 pixels. The
+  card still follows its content.
+- **`height_mode: fixed` with `height`** becomes rows in the layout tab of a sections view, or `rows` elsewhere, where a
+  row is 64 pixels less the last one's 8. A card that had `height: 440` gets `rows: 7`.
+- **`row_step`** has nothing in its place. The card ends on whole rows.
+- **`scroll_indicator: fade`** becomes `hide_scrollbar: true`. The other two values have nothing in their place, as the
+  list now always fades its edge and shows its scrollbar.
+
+With nothing waiting, the card no longer shows a large check. Each group has a row of its own instead, and
+`hide_quiet_groups: true` brings back the single line.
 
 ## Examples
 
@@ -197,7 +216,6 @@ groups:
 install_action:
   action: perform-action
   perform_action: script.update_esphome_devices
-max_height: 600
 ```
 
 ### Everything Home Assistant itself and the Marketplace update
@@ -275,8 +293,8 @@ file the Marketplace installs and is committed to the repository.
 | `src/updates-card.ts`     | The card itself, and how it follows installs                                        |
 | `src/editor.ts`           | The visual editor                                                                   |
 | `src/updates.ts`          | Choosing each group's entities, the rows, unreachable devices, folding and statuses |
-| `src/height.ts`           | The height mode, shared with the author's other cards                               |
-| `src/rows.ts`             | Rounding to the rows of a sections view, shared with the author's other cards       |
+| `src/size.ts`             | The card's height in rows                                                           |
+| `src/look.ts`             | The header, the scrollbar and other looks shared with the author's other cards      |
 | `src/fade.ts`             | The fading edges of what scrolls, shared with the author's other cards              |
 | `src/localize/languages/` | The card's texts, one JSON file per language                                        |
 | `docs/screenshots.json`   | The made-up data the README's screenshots are taken from                            |

@@ -1,6 +1,6 @@
 /**
- * A dashboard card for Home Assistant's update entities, in groups. With nothing waiting, it says so under a check, and
- * the line of those up to date opens to the entities. With updates waiting, each group shows only those, and waiting rows that update
+ * A dashboard card for Home Assistant's update entities, in groups. With nothing waiting, it says so in its header, and
+ * each group has a row that opens to its entities. With updates waiting, each group shows only those, and waiting rows that update
  * the same software to the same version fold into one summary row. A group may also list sensors that count waiting
  * updates, such as a host's packages, and problem sensors, which show only while on.
  *
@@ -13,13 +13,13 @@ import type { CSSResultGroup, PropertyValues, TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 import { repeat } from "lit/directives/repeat.js";
 
-import { CARD_VERSION, DEFAULT_SCROLL_INDICATOR, DONE_KEEP } from "./const";
-import { ScrollFade, fadeStyles, scrollIndicator, validScrollIndicator } from "./fade";
+import { CARD_VERSION, DONE_KEEP } from "./const";
+import { ScrollFade, fadeStyles } from "./fade";
 import "./editor";
 import type { HomeAssistant } from "./hass";
-import { gridMinRows, heightCardSize, heightStyle, validHeight } from "./height";
 import { browserLanguage, translate } from "./localize/localize";
-import { drawnScale, fillLimit, filledHeight, filledStyle, heldSpare, spareRoom, validRowStep } from "./rows";
+import { lookHeader, lookScroll, markBar, revealIn } from "./look";
+import { MIN_ROWS, cardSize, filledHeights, heightStyle, listHeight, removedOptions, validListRows, validRows, wholeRows } from "./size";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
 import { bunchesOf, groupsOf, normalizeConfig, scriptOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
@@ -48,42 +48,6 @@ registry.customCards.push({
     preview: true,
 });
 
-/** A line under the check while nothing waits. One for a row under its group's line is muted. */
-interface IdleLine {
-    icon: string;
-    text: string;
-    sub?: boolean;
-}
-/** The status line under the title, which a card with no title shows in the title's place instead. */
-const STATUS_LINE_PX = 19;
-
-/**
- * The parts of a held card besides its first row: the header with the round button of a narrow card, the status line,
- * the list's top padding and a group's header above it, the list's bottom margin, the line of those up to date below the
- * list, and the card's border.
- */
-const HELD_FRAME_PX = 44 + STATUS_LINE_PX + 6 + 29 + 8 + 37 + 2;
-
-/**
- * A waiting row's or a bunch's height on a card this wide or wider, its name and versions wrapping as the width needs.
- * Measured on a bunch of today's ESPHome devices, whose names and versions take one line more at each step down.
- */
-const FIRST_ROW_PX: [number, number][] = [
-    [288, 44],
-    [214, 58],
-    [171, 73],
-    [146, 87],
-    [0, 102],
-];
-
-/**
- * The narrowest card a column count gives, which is on a 320 px phone: 288 px of card at 12 columns, 214 at 9 and 140 at
- * 6. A section beside others is wider (307, 228 and 150).
- */
-function narrowestWidth(columns: number): number {
-    return columns >= 12 ? 288 : columns >= 9 ? 214 : 140;
-}
-
 const px = (value: string) => parseFloat(value) || 0;
 
 /**
@@ -92,70 +56,32 @@ const px = (value: string) => parseFloat(value) || 0;
  */
 const SLACK_PX = 0.01;
 
+/** The room between the list and the line under it, as in the styles. */
+const LIST_END_PX = 8;
+
+/** Under this width the card's padding is 12 px, and what goes with it tightens. */
+const NARROW_PX = 400;
+
+/** How much taller a part gets once its folds have slid open or shut: nothing while none is sliding. */
+function slideLeft(part: HTMLElement): number {
+    return [...part.querySelectorAll<HTMLElement>(".fold")]
+        .filter((fold) => !fold.parentElement?.closest(".fold:not(.open)"))
+        .reduce((sum, fold) => {
+            const full = fold.classList.contains("open") ? (fold.firstElementChild?.scrollHeight ?? 0) : 0;
+            return sum + full - fold.getBoundingClientRect().height;
+        }, 0);
+}
+
 type HeaderState = "current" | "unreachable" | "pending" | "problem" | "running" | "failed";
 
 const HEADER_ICONS: Record<HeaderState, string> = {
     current: "mdi:check-circle-outline",
-    unreachable: "mdi:lan-disconnect",
+    unreachable: "mdi:minus-circle-outline",
     pending: "mdi:arrow-up-circle-outline",
     problem: "mdi:alert-circle-outline",
     running: "mdi:sync",
     failed: "mdi:alert-circle-outline",
 };
-
-/** The large check under a held card's one line and the room under it, as in its styles: 100 px and 20 px. */
-const LARGE_CHECK_PX = 120;
-
-/** The gap above the line of those up to date while nothing waits, as the groups have above them while updates wait. */
-const QUIET_GAP_PX = 6;
-
-/** The parts the card itself puts in its ha-card, one after another. */
-const CARD_PARTS = [".hd", ".hd-sub", ".bar", ".list", ".switch", ".message", ".idle"].map((part) => `:scope > ${part}`).join(", ");
-
-/**
- * An element's height once every fold in it has slid open or shut, so the card is on its rows as a slide begins. A shut
- * fold ends at nothing. An open one ends at its content's height, measured from where its last part ends, as its box is
- * clipped while it slides. Parts follow one another, or with the groups side by side, each row of them is as tall as its
- * tallest. Drawn sizes are divided by the card's drawn `scale`, as the paddings and margins added to them are the layout's.
- */
-export function endHeight(element: HTMLElement, scale = 1): number {
-    if (element.classList.contains("fold")) {
-        const inner = element.firstElementChild as HTMLElement | null;
-        const last = inner?.lastElementChild as HTMLElement | null;
-        if (!element.classList.contains("open") || !inner || !last) {
-            return 0;
-        }
-        const natural =
-            (last.getBoundingClientRect().bottom - inner.getBoundingClientRect().top) / scale + px(getComputedStyle(last).marginBottom);
-        return natural + childChange(inner, scale);
-    }
-    if (!element.querySelector(".fold")) {
-        return element.getBoundingClientRect().height / scale;
-    }
-    const style = getComputedStyle(element);
-    if (style.display !== "grid") {
-        return element.getBoundingClientRect().height / scale + childChange(element, scale);
-    }
-    const columns = style.gridTemplateColumns.split(" ").length;
-    const placed = [...element.children]
-        .map((child, index) => ({ child: child as HTMLElement, index, order: parseInt(getComputedStyle(child).order) || 0 }))
-        .sort((a, b) => a.order - b.order || a.index - b.index)
-        .map(({ child }) => child);
-    let height = px(style.paddingTop) + px(style.paddingBottom);
-    for (let start = 0; start < placed.length; start += columns) {
-        height += Math.max(...placed.slice(start, start + columns).map((child) => endHeight(child, scale)));
-    }
-    return height;
-}
-
-/** How much the children of an element that lays them out one after another change in height as their folds slide. */
-function childChange(element: HTMLElement, scale: number): number {
-    let change = 0;
-    for (const child of element.children) {
-        change += endHeight(child as HTMLElement, scale) - child.getBoundingClientRect().height / scale;
-    }
-    return change;
-}
 
 /** A row as shown: a finished one keeps the version it moved from, so it stays with its bunch. */
 interface Shown {
@@ -192,19 +118,18 @@ export class UpdatesCard extends LitElement {
     /** The installs the card follows, by entity, until the page is reloaded. */
     @state() private installs = new Map<string, Install>();
     @state() private now = Date.now();
-    /** On automatic rows in a sections view, the height that ends on the card's row step, and what of it the content leaves over. */
-    @state() private filled = 0;
-    @state() private spare = 0;
-    /** Whether a fold is sliding open or shut, so the rows the card fills move with it. */
-    @state() private sliding = false;
-    /** The card's width when last measured, 0 before it is drawn. */
-    @state() private width = 0;
     /** As last measured, whether the waiting rows' and bunches' versions fit beside their names. */
     @state() private beside = false;
-    /** As last measured, whether the room under a held card's one line fits the large check with its lines. */
-    @state() private largeCheck = false;
     private timer?: number;
     private minuteTimer?: number;
+    /** Whether a fold is sliding open or shut, which hides the scrollbar's thumb, as it would change size on every frame. */
+    @state() private sliding = false;
+
+    /** Whether the card is under NARROW_PX wide, as measured. */
+    @state() private narrow = false;
+
+    /** Whether the header's button is only its icon, as its text would cut the title short. */
+    @state() private tight = false;
     private slideTimer?: number;
     private frame?: number;
     private readonly resizes = typeof ResizeObserver === "undefined" ? undefined : new ResizeObserver(() => this.measureSoon());
@@ -220,12 +145,11 @@ export class UpdatesCard extends LitElement {
 
     constructor() {
         super();
-        // Fades the edges of what scrolls while the card is held to a height, the list or the groups' lines under the one
-        // shut line, through the card's own lifecycle.
+        // Fades the edges of the list where it scrolls, through the card's own lifecycle.
         new ScrollFade(
             this,
-            () => (this.heightStyle() ? this.renderRoot.querySelectorAll<HTMLElement>(".list, .idle") : []),
-            () => scrollIndicator(this.config ?? {}, DEFAULT_SCROLL_INDICATOR),
+            () => this.renderRoot.querySelectorAll<HTMLElement>(".list"),
+            () => (this.config?.hide_scrollbar ? "fade" : "both"),
         );
     }
 
@@ -246,35 +170,27 @@ export class UpdatesCard extends LitElement {
         ) {
             throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
         }
-        if (!validHeight(config)) {
-            throw new Error(translate(browserLanguage(), "common.invalid_height"));
+        const removed = removedOptions(config);
+        if (removed.length > 0) {
+            throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
         }
-        if (!validRowStep(config)) {
-            throw new Error(translate(browserLanguage(), "common.invalid_row_step"));
+        if (!validRows(config)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(MIN_ROWS)));
         }
-        if (!validScrollIndicator(config)) {
-            throw new Error(translate(browserLanguage(), "common.invalid_scroll_indicator"));
+        if (!validListRows(config)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_list_rows"));
         }
         this.config = normalizeConfig(config);
     }
 
     public getCardSize(): number {
-        const waiting = this.groupList.flatMap((g) => g.rows).filter((r) => r.pending).length;
-        return heightCardSize(this.config ?? {}, waiting === 0 ? 1 : 2 + Math.min(waiting, 6), this.minimumHeight());
+        return cardSize(this.config ?? {});
     }
 
+    /** With no rows of its own the card follows its content, which the layout tab calls automatic. */
     public getGridOptions(): Record<string, unknown> {
-        return { columns: 12, min_columns: 6, rows: "auto", min_rows: gridMinRows(this.minimumHeight()) };
-    }
-
-    /**
-     * Held to a height, the header, the status line, a group's header, its first row and the line of those up to date still
-     * fit, at the narrowest the card's columns allow or at its measured width if narrower. The texts above the list keep
-     * to one line then. The progress bar of an update-all run takes its room from the list while the run goes on.
-     */
-    private minimumHeight(): number {
-        const narrowest = Math.min(narrowestWidth(this.gridColumns()), this.width || Infinity);
-        return HELD_FRAME_PX - (this.untitled() ? STATUS_LINE_PX : 0) + FIRST_ROW_PX.find(([width]) => narrowest >= width)![1];
+        const rows = this.config?.rows;
+        return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(typeof rows === "number" ? { rows } : {}) };
     }
 
     /** Whether the title is set empty, so the status line takes its place in the header. */
@@ -285,29 +201,18 @@ export class UpdatesCard extends LitElement {
     /** The header: the icon and the title, or without a title the status line in its place, and the line under it. */
     private header(icon: TemplateResult | typeof nothing, title: string, status: string, action: unknown = nothing): TemplateResult {
         if (this.untitled()) {
-            return html`<div class="hd">
+            return html`<div class="look-header hd">
                 ${icon}
-                <div class="hd-title hd-status" title=${status}>${status}</div>
+                <div class="look-title hd-title hd-status" title=${status}>${status}</div>
                 ${action}
             </div>`;
         }
-        return html`<div class="hd">
+        return html`<div class="look-header hd">
                 ${icon}
-                <div class="hd-title" title=${title}>${title}</div>
+                <div class="look-title hd-title" title=${title}>${title}</div>
                 ${action}
             </div>
-            <div class="hd-sub" title=${status}>${status}</div>`;
-    }
-
-    /** The columns set in the layout tab, in either form Home Assistant has saved them, or a whole section. */
-    private gridColumns(): number {
-        const config = this.config as { grid_options?: { columns?: unknown }; layout_options?: { grid_columns?: unknown } } | undefined;
-        const columns = config?.grid_options
-            ? config.grid_options.columns
-            : typeof config?.layout_options?.grid_columns === "number"
-              ? config.layout_options.grid_columns * 3
-              : undefined;
-        return typeof columns === "number" ? columns : 12;
+            <div class="look-sub hd-sub" title=${status}>${status}</div>`;
     }
 
     public connectedCallback(): void {
@@ -341,39 +246,58 @@ export class UpdatesCard extends LitElement {
     private measureSoon(): void {
         cancelAnimationFrame(this.frame ?? 0);
         this.frame = requestAnimationFrame(() => {
-            // A layout that changes is drawn on the next render, which measures again. Rows filled to the one still drawn
-            // would hold the card at a wrong height for a frame.
-            if (this.measureBeside() && this.measureIdle()) {
+            markBar(this, this.renderRoot.querySelector<HTMLElement>(".look-scroll"));
+            const width = this.renderRoot.querySelector<HTMLElement>("ha-card")?.offsetWidth ?? 0;
+            if (width > 0 && width < NARROW_PX !== this.narrow) {
+                this.narrow = !this.narrow;
+                return;
+            }
+            if (!this.measureAction()) {
+                return;
+            }
+            // A layout that changes is drawn on the next render, which measures again.
+            if (this.measureBeside()) {
                 this.fillRows();
             }
         });
     }
 
     /**
-     * Held to a set height with nothing waiting, the check under the line is the large one when the room fits it with its
-     * lines, so the room doesn't scroll for it. The room's height comes from the card and the lines' from its width, so
-     * neither changes with the check's size and the choice can't flip back and forth. The room is measured as it will be once
-     * the list has slid shut, so the check doesn't start small while the list still takes the room and grow at the slide's
-     * end. Returns false when the layout changed.
+     * Following its content in a sections view, the card ends on a whole row, so the cards under it stay on the rows. What
+     * that leaves over goes to a list that scrolls, and otherwise is between the list and the line under it. The height
+     * is the one the card comes to once its folds have slid, so the card slides there with them rather than a row at a time.
      */
-    private measureIdle(): boolean {
+    private fillRows(): void {
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
-        const idle = card?.querySelector<HTMLElement>(":scope > .idle");
-        const lines = idle?.querySelector<HTMLElement>(":scope > .idle-lines");
         const list = card?.querySelector<HTMLElement>(":scope > .list");
-        // While the list slides shut, it may leave the room no height at all yet.
-        const listHeight = list?.getBoundingClientRect().height ?? 0;
-        if (!card || !idle || !lines || (!idle.clientHeight && !listHeight)) {
-            return true;
+        if (!card) {
+            return;
         }
-        const scale = drawnScale(card);
-        const sliding = list ? Math.max(0, listHeight / scale - endHeight(list, scale)) : 0;
-        const style = getComputedStyle(idle);
-        const room = idle.clientHeight + sliding - px(style.paddingTop) - px(style.paddingBottom);
-        const large = LARGE_CHECK_PX + px(style.rowGap) + px(getComputedStyle(lines).height) <= room + SLACK_PX;
-        if (large === this.largeCheck) return true;
-        this.largeCheck = large;
-        return false;
+        if (this.layout !== "grid" || heightStyle(this.config ?? {}, this.layout) !== "") {
+            card.style.minHeight = "";
+            list?.style.removeProperty("max-height");
+            return;
+        }
+        const box = card.getBoundingClientRect();
+        const style = getComputedStyle(card);
+        const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
+        if (!list) {
+            const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
+            card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
+            return;
+        }
+        const line = list.nextElementSibling;
+        const under = (line instanceof HTMLElement ? LIST_END_PX + line.getBoundingClientRect().height : 0) + foot;
+        const listBox = list.getBoundingClientRect();
+        // A scroll height is a whole number, so a list that shows all of its content is measured by its box.
+        const tall = (list.scrollHeight > list.clientHeight ? list.scrollHeight : listBox.height) + slideLeft(list);
+        const fill = filledHeights(listBox.top - box.top + under, tall, listHeight(this.config ?? {}));
+        card.style.minHeight = `${fill.card}px`;
+        if (fill.list === undefined) {
+            list.style.removeProperty("max-height");
+        } else {
+            list.style.maxHeight = `${fill.list}px`;
+        }
     }
 
     /**
@@ -393,7 +317,7 @@ export class UpdatesCard extends LitElement {
         const was = card.classList.contains("beside");
         // A computed height has six significant digits, which can fall short of the 1/64 px a browser lays out in, and the
         // list held to that would shrink by a fraction while it is measured. So it is held to the 1/64 px it rounds to. Its
-        // content is held too, so a held list that scrolls keeps its place while the rows measured beside are shorter.
+        // content is held too, so a list that scrolls keeps its place while the rows measured beside are shorter.
         const content = list.firstElementChild as HTMLElement | null;
         list.style.height = `${Math.round(px(getComputedStyle(list).height) * 64) / 64}px`;
         list.style.overflow = "hidden";
@@ -421,84 +345,29 @@ export class UpdatesCard extends LitElement {
     }
 
     /**
-     * In a sections view whose rows are left automatic, the card takes the whole rows its content needs, or the half rows
-     * with `row_step: half`, so the cards under it stay on the rows, up to the limit of a card that grows up to one. The
-     * room left over goes under the status line. Measured to where the folds' slides end rather than where they are, so the card is on its rows as a slide begins.
+     * The header's button gives up its text when the title would be cut short beside it, as measured with the text shown.
+     * Returns false when that changed.
      */
-    private fillRows(): void {
+    private measureAction(): boolean {
         const card = this.renderRoot.querySelector<HTMLElement>("ha-card");
-        if (!card || !card.clientWidth) {
-            return;
+        const texts = card?.querySelector(".action") ? [...card.querySelectorAll<HTMLElement>(".look-header .look-title")] : [];
+        if (!card || texts.length === 0) {
+            return true;
         }
-        const scale = drawnScale(card);
-        // The card's whole width, border included, as the widths the columns give are, unscaled.
-        const width = Math.round(card.getBoundingClientRect().width / scale);
-        if (width !== this.width) {
-            this.width = width;
+        const was = card.classList.contains("tight");
+        card.classList.remove("tight");
+        const cut = texts.some((text) => text.scrollWidth > text.clientWidth);
+        card.classList.toggle("tight", was);
+        if (cut === this.tight) {
+            return true;
         }
-        const limit = fillLimit(this.config ?? {}, this.layout, this.minimumHeight());
-        const held = !limit && Boolean(heightStyle(this.config ?? {}, this.layout, this.minimumHeight()));
-        if (!limit && !held) {
-            if (this.filled) this.filled = 0;
-            if (this.spare) this.spare = 0;
-            return;
-        }
-        // The card's parts one after another, never the card's own height, which is the min-height set here. The list grows
-        // into a height given to the card, so only its content counts.
-        const style = getComputedStyle(card);
-        let content = px(style.borderTopWidth) + px(style.borderBottomWidth) + px(style.paddingTop) + px(style.paddingBottom);
-        // Only the card's own parts, never an element a theme adds to it.
-        for (const part of card.querySelectorAll(CARD_PARTS)) {
-            const partStyle = getComputedStyle(part);
-            const inner = part.classList.contains("list") ? (part.firstElementChild as HTMLElement | null) : null;
-            const height = part.classList.contains("list")
-                ? inner
-                    ? endHeight(inner, scale)
-                    : 0
-                : part.getBoundingClientRect().height / scale;
-            content += px(partStyle.marginTop) + height + px(partStyle.marginBottom);
-        }
-        content -= this.spareShown(card);
-        // Held to a height, less than a row to spare is placed as on filled rows, and more under the list. The picture
-        // shown while nothing waits grows to take whatever is left, so with it there is none, and as its drawn height
-        // counts as content, it would keep any room once given.
-        if (held) {
-            const idle = card.querySelector(":scope > .idle");
-            const spare = idle ? 0 : heldSpare(card.getBoundingClientRect().height / scale, content);
-            if (this.filled) this.filled = 0;
-            if (spare !== this.spare) this.spare = spare;
-            return;
-        }
-        const filled = filledHeight(content, this.config ?? {}, limit);
-        const spare = spareRoom(filled, content);
-        if (filled !== this.filled) {
-            this.filled = filled;
-        }
-        if (spare !== this.spare) {
-            this.spare = spare;
-        }
+        this.tight = cut;
+        return false;
     }
 
-    /** The spare room as drawn now, which while a fold slides is somewhere between the old and the new. */
-    private spareShown(card: HTMLElement): number {
-        // While nothing waits, the line of those up to date takes it, above its own gap.
-        const quiet = card.querySelector<HTMLElement>(":scope > .switch.quiet");
-        if (quiet) {
-            return Math.max(0, (parseFloat(getComputedStyle(quiet).marginTop) || 0) - QUIET_GAP_PX);
-        }
-        const below = card.querySelector<HTMLElement>(":scope > .list, :scope > .message");
-        return Math.max(0, below ? parseFloat(getComputedStyle(below).marginTop) || 0 : 0);
-    }
-
-    /** The card's inline style: the height it is held to, or the rows it fills up to any limit, with their spare room under the status line. */
+    /** The card's inline style: the height it is held to, or the most its list takes while it follows its content. */
     private cardStyle(): string {
-        const style = filledStyle(this.config ?? {}, this.layout, this.minimumHeight(), this.filled);
-        return this.spare ? [style, `--uc-spare: ${this.spare}px`].filter(Boolean).join("; ") : style;
-    }
-
-    /** The card's classes: held to a height, its texts above the list keep to one line, and a slide moves its rows along. */
-    private cardClass(): string {
-        return [this.heightStyle() && "held", this.sliding && "sliding", this.beside && "beside"].filter(Boolean).join(" ");
+        return heightStyle(this.config ?? {}, this.layout) || `--uc-list: ${listHeight(this.config ?? {})}px`;
     }
 
     private readonly toggleAll = (): void => {
@@ -506,17 +375,45 @@ export class UpdatesCard extends LitElement {
         this.slide();
     };
 
-    /** A fold set sliding: the card fills its rows along with the slide until the slide's end, or a second in case none comes. */
+    /** A fold set sliding, until its slide ends, or a second in case no end comes. */
     private slide(): void {
         this.sliding = true;
         window.clearTimeout(this.slideTimer);
         this.slideTimer = window.setTimeout(() => (this.sliding = false), 1000);
+        // With motion reduced nothing slides and no slide ends, so what opened is shown once it is drawn.
+        if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) {
+            const before = new Set(this.renderRoot.querySelectorAll(".fold.open"));
+            void this.updateComplete.then(() =>
+                requestAnimationFrame(() => {
+                    this.renderRoot.querySelectorAll<HTMLElement>(".fold.open").forEach((fold) => !before.has(fold) && this.reveal(fold));
+                    window.clearTimeout(this.slideTimer);
+                    this.sliding = false;
+                }),
+            );
+        }
     }
 
+    /** Scrolls the list to show a fold that opened, with the line that opened it, as it may have opened under the list's edge. */
+    private reveal(fold: HTMLElement): void {
+        const scroller = fold.closest<HTMLElement>(".list");
+        if (!scroller) {
+            return;
+        }
+        const opener = fold.previousElementSibling;
+        // A fold that ends its panel is shown with the panel's end, so the list can come to rest at its own.
+        const panel = fold.parentElement;
+        const last = panel?.classList.contains("panel") && panel.lastElementChild === fold ? panel : fold;
+        revealIn(scroller, opener instanceof HTMLElement && opener.matches(".sum, .off-line") ? opener : fold, last);
+    }
+
+    /** A fold that has slid open is scrolled into view. */
     private readonly slid = (event: TransitionEvent): void => {
         const target = event.target as HTMLElement;
         if (event.propertyName !== "grid-template-rows" || !target.classList?.contains("fold")) {
             return;
+        }
+        if (target.classList.contains("open")) {
+            this.reveal(target);
         }
         // Another fold may still be sliding, as one reversed halfway ends before the one opening beside it.
         const moving = [...this.renderRoot.querySelectorAll(".fold")].some(
@@ -527,6 +424,19 @@ export class UpdatesCard extends LitElement {
             this.sliding = false;
         }
     };
+
+    private cardClass(): string {
+        const held = heightStyle(this.config ?? {}, this.layout) !== "";
+        return [
+            held ? "held" : "follows",
+            this.beside && "beside",
+            this.narrow && "narrow",
+            this.tight && "tight",
+            this.sliding && "look-sliding",
+        ]
+            .filter(Boolean)
+            .join(" ");
+    }
 
     protected shouldUpdate(changed: PropertyValues): boolean {
         if (!this.config || !changed.has("hass") || changed.size > 1) {
@@ -665,8 +575,8 @@ export class UpdatesCard extends LitElement {
         const all = new Map(this.groupList.flatMap((g) => g.rows.map((r) => [r.entity_id, r] as const)));
         // A group may hold only problem sensors that are off, which have no rows and mean all is well.
         if (this.groupList.every((g) => g.entities.length === 0)) {
-            return html`<ha-card class=${this.cardClass()} style=${this.cardStyle()}>
-                <div class="hd"><div class="hd-title" title=${title}>${title}</div></div>
+            return html`<ha-card style=${this.cardStyle()}>
+                <div class="look-header hd"><div class="look-title hd-title" title=${title}>${title}</div></div>
                 <div class="message">${this.text("common.no_entities")}</div>
             </ha-card>`;
         }
@@ -719,15 +629,17 @@ export class UpdatesCard extends LitElement {
             <ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>
                 ${this.header(this.headerIcon(state), title, status, action)}
                 ${this.running && runs.length > 0 ? this.progress(runs) : nothing}
-                <div class="list">
+                <div class="list look-scroll">
                     <div class="cols">${this.groupList.map((group) => this.waitingGroup(group, shown, busy))}</div>
                 </div>
                 ${
                     current.length > 0
-                        ? html`<button class="switch" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
+                        ? html`<div class="switch">
                               <span class="switch-text" title=${currentText}>${currentText}</span>
-                              <span>${this.text(this.open ? "common.hide" : "common.show")}</span>
-                          </button>`
+                              <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
+                                  ${this.text(this.open ? "common.hide" : "common.show")}
+                              </button>
+                          </div>`
                         : nothing
                 }
             </ha-card>
@@ -736,103 +648,103 @@ export class UpdatesCard extends LitElement {
 
     /** The icon before the title, which tells at a glance what the status line under it says. */
     private headerIcon(state: HeaderState): TemplateResult {
-        return html`<ha-icon class="hd-icon ${state} ${state === "running" ? "spin" : ""}" icon=${HEADER_ICONS[state]}></ha-icon>`;
+        return html`<span class="look-disc hd-icon ${state}"
+            ><ha-icon class=${state === "running" ? "spin" : ""} icon=${HEADER_ICONS[state]}></ha-icon
+        ></span>`;
     }
 
     /**
-     * While nothing waits, as in wud-queue-card: the header with a check, or with a cut connection while a device is out of
-     * reach, the status line, and the line of those up to date, which opens to the rows up to date and those out of reach, by
-     * group. With no rows at all, as when the groups hold only problem sensors that are off, there is no line to open.
+     * While nothing waits: the header with a check, or with a sign while a device is out of reach, and a row for each
+     * group, which opens to its rows. Without the groups' rows, one line of those up to date opens to them all. With no
+     * rows at all, as when the groups hold only problem sensors that are off, there is only the header.
      */
     private folded(title: string, current: number, unreachable: number): TemplateResult {
         const status = unreachable > 0 ? this.text("common.current_unreachable", { n: unreachable }) : this.text("common.all_current");
+        const header = this.header(this.headerIcon(unreachable > 0 ? "unreachable" : "current"), title, status);
+        const card = (content: unknown) =>
+            html`<ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>${header}${content}</ha-card>`;
+        if (current + unreachable === 0) {
+            return card(nothing);
+        }
+        if (!this.config!.hide_quiet_groups) {
+            return card(
+                html`<div class="list look-scroll">
+                    <div class="cols">${this.quietGroups().map((group) => this.quietRow(group))}</div>
+                </div>`,
+            );
+        }
         const count =
             current > 0 ? this.text("common.current_count", { n: current }) : this.text("common.unreachable_count", { n: unreachable });
-        const rows = current + unreachable > 0;
-        const idle = this.setHeight() && (!this.open || !rows);
-        return html`<ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>
-            ${this.header(this.headerIcon(unreachable > 0 ? "unreachable" : "current"), title, status)}
-            ${
-                rows
-                    ? html`<button class="switch quiet" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
-                              <span class="switch-text" title=${count}>${count}</span>
-                              <span>${this.text(this.open ? "common.hide" : "common.show")}</span>
-                          </button>
-                          <div class="list ${idle ? "shut" : ""}">
-                              ${this.fold(this.open, html`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
-                          </div>`
-                    : nothing
-            }
-            ${idle ? this.idle() : nothing}
-        </ha-card>`;
+        return card(
+            html`<div class="switch quiet">
+                    <span class="switch-text" title=${count}>${count}</span>
+                    <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
+                        ${this.text(this.open ? "common.hide" : "common.show")}
+                    </button>
+                </div>
+                <div class="list look-scroll">
+                    ${this.fold(this.open, html`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
+                </div>`,
+        );
+    }
+
+    /** The groups with rows, those with a name first. The ones without share one row, where a device two of them hold counts once. */
+    private quietGroups(): Group[] {
+        const groups = this.groupList.filter((group) => group.rows.length > 0);
+        const unnamed = groups.filter((group) => !group.name);
+        const rows = [...new Map(unnamed.flatMap((group) => group.rows).map((row) => [row.entity_id, row] as const)).values()];
+        return [...groups.filter((group) => group.name), ...(unnamed.length > 0 ? [{ ...unnamed[0], rows }] : [])];
     }
 
     /**
-     * The room a card held to a set height has under its one shut line: a check, and a line for each named group with
-     * devices, with how many are up to date and how many out of reach. The groups without a name share a line when a named
-     * group has one too. Each row that tells when it last reported has a line of its own under its group's, saying so, or
-     * in place of them when no group with devices has a name. More lines than fit scroll.
+     * A group's row while nothing waits: its name, how many are out of reach and up to date, and under it a line for
+     * each row that tells when it last reported. It opens to the group's rows, between its row and those lines. A group without a name is named by its count.
      */
-    private idle(): TemplateResult {
-        const groups = this.groupList.filter((group) => group.rows.length > 0);
-        // A device two of them hold counts once, as on the card's own line.
-        const unnamed = [
-            ...new Map(
-                groups
-                    .filter((group) => !group.name)
-                    .flatMap((group) => group.rows)
-                    .map((row) => [row.entity_id, row] as const),
-            ).values(),
-        ];
-        const reports = (rows: Row[], sub: boolean) =>
-            rows.filter((row) => row.reported !== undefined).map((row) => this.rowLine(row, sub));
-        const named = groups.some((group) => group.name);
-        const lines = named
-            ? [
-                  ...groups
-                      .filter((group) => group.name)
-                      .flatMap((group) => [this.groupLine(group.name, group.rows), ...reports(group.rows, true)]),
-                  ...(unnamed.length > 0 ? [this.groupLine(undefined, unnamed), ...reports(unnamed, true)] : []),
-              ]
-            : reports(unnamed, false);
-        return html`<div class="idle">
-            <ha-icon class="idle-icon ${this.largeCheck ? "large" : ""}" icon="mdi:check-circle-outline"></ha-icon>
-            <div class="idle-lines">
-                ${lines.map(
-                    ({ icon, text, sub }) =>
-                        html`<div class="idle-line ${sub ? "sub" : ""}">
-                            <ha-icon icon=${icon}></ha-icon>
-                            <span title=${text}>${text}</span>
-                        </div>`,
-                )}
-            </div>
+    private quietRow(group: Group): TemplateResult | typeof nothing {
+        if (group.rows.length === 0) {
+            return nothing;
+        }
+        const unreachable = group.rows.filter((r) => r.unreachable);
+        const current = group.rows.filter((r) => !r.unreachable);
+        const currentText = current.length > 0 ? this.text("common.current_count", { n: current.length }) : "";
+        const awayText = unreachable.length > 0 ? this.text("common.unreachable_count", { n: unreachable.length }) : "";
+        const name = group.name || currentText || awayText;
+        const key = `${group.key}\u0000quiet`;
+        const isOpen = this.opened.has(key);
+        return html`<div class="group">
+            <button class="sum quiet-sum" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
+                <span class="info"><span class="name" title=${name}>${name}</span></span>
+                <span class="end">
+                    ${awayText && awayText !== name ? html`<span class="away">${awayText}</span>` : nothing}
+                    ${currentText && currentText !== name ? html`<span class="tally">${currentText}</span>` : nothing}
+                    <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
+                </span>
+            </button>
+            ${this.fold(
+                isOpen,
+                html`<div class="panel">
+                    ${current.length > 0 ? html`<div class="grp-body">${keyed(current, (r) => this.currentRow(r))}</div>` : nothing}
+                    ${this.unreachableLine(group, unreachable)}
+                </div>`,
+            )}
+            ${group.rows
+                .filter((row) => row.reported !== undefined)
+                .map((row) => {
+                    const line = this.reportLine(row);
+                    return html`<div class="report" title=${line}>${line}</div>`;
+                })}
         </div>`;
     }
 
-    /** A line under the check for a group, or for the groups without a name together: how many are up to date and out of reach. */
-    private groupLine(name: string | undefined, rows: Row[]): IdleLine {
-        const unreachable = rows.filter((r) => r.unreachable).length;
-        const current = rows.length - unreachable;
-        const text = [
-            name,
-            current > 0 ? this.text("common.current_count", { n: current }) : "",
-            unreachable > 0 ? this.text("common.unreachable_count", { n: unreachable }) : "",
-        ]
-            .filter(Boolean)
-            .join(" · ");
-        return { icon: unreachable > 0 ? "mdi:lan-disconnect" : "mdi:check", text };
-    }
-
-    /** A line under the check for one row: when it last reported, and whether it is out of reach. Under its group's line, it is muted. */
-    private rowLine(row: Row, sub: boolean): IdleLine {
-        const text = [
+    /** For a row that tells it: when it last reported, and whether it is out of reach. */
+    private reportLine(row: Row): string {
+        return [
             row.name,
             row.unreachable ? this.text("status.unreachable") : "",
             this.text("common.reported", { time: this.ago(row.reported!) }),
         ]
             .filter(Boolean)
             .join(" · ");
-        return { icon: row.unreachable ? "mdi:lan-disconnect" : "mdi:check", text, sub };
     }
 
     /** How long ago a moment was, in minutes, hours or days, in the viewer's language. */
@@ -845,11 +757,6 @@ export class UpdatesCard extends LitElement {
         return minutes < 48 * 60 ? format.format(-Math.floor(minutes / 60), "hour") : format.format(-Math.floor(minutes / 1440), "day");
     }
 
-    /** Whether the card is held to a height that is set, fixed or in rows, and so may have room left under its content. */
-    private setHeight(): boolean {
-        return this.heightStyle().startsWith("height");
-    }
-
     /** A group while nothing waits: its rows up to date, then its line of those out of reach. */
     private quietGroup(group: Group): TemplateResult | typeof nothing {
         const current = group.rows.filter((r) => !r.unreachable);
@@ -858,9 +765,11 @@ export class UpdatesCard extends LitElement {
             return nothing;
         }
         return html`<div class="group">
-            ${group.name ? html`<div class="grp-h"><span class="grp-name" title=${group.name}>${group.name}</span><span class="n">${current.length}</span></div>` : nothing}
-            ${current.length > 0 ? html`<div class="grp-body">${keyed(current, (r) => this.currentRow(r))}</div>` : nothing}
-            ${this.unreachableLine(group, unreachable)}
+            <div class=${group.name ? "panel" : "plain"}>
+                ${group.name ? html`<div class="grp-h"><span class="grp-name" title=${group.name}>${group.name}</span><span class="count">${current.length}</span></div>` : nothing}
+                ${current.length > 0 ? html`<div class="grp-body">${keyed(current, (r) => this.currentRow(r))}</div>` : nothing}
+                ${this.unreachableLine(group, unreachable)}
+            </div>
         </div>`;
     }
 
@@ -872,7 +781,10 @@ export class UpdatesCard extends LitElement {
         const current = mine.filter((s) => !active.includes(s) && !s.row.unreachable).map((s) => s.row);
         const rest = html`<div class="grp-body">${keyed(current, (r) => this.currentRow(r))}</div>`;
         const header = group.name
-            ? html`<div class="grp-h"><span class="grp-name" title=${group.name}>${group.name}</span></div>`
+            ? html`<div class="grp-h">
+                  <span class="grp-name" title=${group.name}>${group.name}</span
+                  >${active.length > 0 ? html`<span class="count">${active.length}</span>` : nothing}
+              </div>`
             : nothing;
         const quiet = active.length === 0 && unreachable.length === 0;
         if (quiet && current.length === 0) {
@@ -885,14 +797,16 @@ export class UpdatesCard extends LitElement {
         return this.fold(
             !quiet || this.open,
             html`<div class="group">
-                ${header}
-                ${repeat(
-                    bunches,
-                    (bunch) => bunch.key,
-                    (bunch) => this.bunch(group, bunch, byId, busy),
-                )}
-                ${singles.length > 0 ? html`<div class="grp-body">${keyed(singles, (r) => this.waitingRow(byId.get(r.entity_id)!, busy))}</div>` : nothing}
-                ${current.length > 0 ? this.fold(quiet || this.open, rest) : nothing} ${this.unreachableLine(group, unreachable)}
+                <div class=${group.name ? "panel" : "plain"}>
+                    ${header}
+                    ${repeat(
+                        bunches,
+                        (bunch) => bunch.key,
+                        (bunch) => this.bunch(group, bunch, byId, busy),
+                    )}
+                    ${singles.length > 0 ? html`<div class="grp-body">${keyed(singles, (r) => this.waitingRow(byId.get(r.entity_id)!, busy))}</div>` : nothing}
+                    ${current.length > 0 ? this.fold(quiet || this.open, rest) : nothing} ${this.unreachableLine(group, unreachable)}
+                </div>
             </div>`,
         );
     }
@@ -917,14 +831,13 @@ export class UpdatesCard extends LitElement {
         }
         return html`
             <button class="sum" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
-                <ha-icon class="chev" icon=${isOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
                 <span class="info">
                     <span class="name">${bunch.software}<span class="count">${bunch.rows.length}</span></span>
                     ${this.versions(bunch.from, bunch.latest)}
                 </span>
-                ${pill === nothing ? nothing : html`<span class="end">${pill}</span>`}
+                <span class="end">${pill}<ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span>
             </button>
-            ${this.fold(isOpen, html`<div class="grp-body">${keyed(bunch.rows, (r) => this.waitingRow(byId.get(r.entity_id)!, busy))}</div>`)}
+            ${this.fold(isOpen, html`<div class="grp-body kids">${keyed(bunch.rows, (r) => this.waitingRow(byId.get(r.entity_id)!, busy))}</div>`)}
         `;
     }
 
@@ -996,10 +909,10 @@ export class UpdatesCard extends LitElement {
         const isOpen = this.opened.has(key);
         return html`
             <button class="sum" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
-                <ha-icon class="chev" icon=${isOpen ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
                 <span class="info"><span class="name">${row.name}</span>${this.quantity(row)}</span>
+                <span class="end"><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span>
             </button>
-            ${this.fold(isOpen, html`<div class="grp-body">${items.map((item) => html`<div class="item">${item}</div>`)}</div>`)}
+            ${this.fold(isOpen, html`<div class="grp-body kids">${items.map((item) => html`<div class="item">${item}</div>`)}</div>`)}
         `;
     }
 
@@ -1043,11 +956,13 @@ export class UpdatesCard extends LitElement {
         const key = `${group.key}\u0000unreachable`;
         const isOpen = this.opened.has(key);
         return html`
-            <button class="off-line" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
+            <div class="off-line">
                 <ha-icon icon="mdi:lan-disconnect"></ha-icon>
                 <span class="grow">${this.text("common.unreachable_count", { n: rows.length })}</span>
-                <span>${this.text(isOpen ? "common.hide" : "common.show")}</span>
-            </button>
+                <button class="show" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
+                    ${this.text(isOpen ? "common.hide" : "common.show")}
+                </button>
+            </div>
             ${this.fold(
                 isOpen,
                 html`<div class="grp-body muted">
@@ -1159,10 +1074,6 @@ export class UpdatesCard extends LitElement {
         this.slide();
     }
 
-    private heightStyle(): string {
-        return heightStyle(this.config ?? {}, this.layout, this.minimumHeight());
-    }
-
     private async install(event: Event, row: Row): Promise<void> {
         // The button is its own thing to click; the row under it opens the entity.
         event.stopPropagation();
@@ -1225,18 +1136,30 @@ export class UpdatesCard extends LitElement {
 
     static get styles(): CSSResultGroup {
         return [
+            lookHeader,
+            lookScroll,
             css`
-                /* A column, so that with a height of its own the header and the bottom line stay put and the list scrolls. */
+                /* A column held to its rows: the header and the bottom line stay put and the list scrolls. */
                 ha-card {
-                    /* ha-card's own transition covers every property, so a change in the rows filled would animate. Only a slide does. */
+                    /* ha-card's own transition covers every property, so a change of its height would animate. */
                     transition: none;
                     box-sizing: border-box;
                     display: flex;
                     flex-direction: column;
                     overflow: hidden;
+                    padding: 16px;
                     container-type: inline-size;
-                    --uc-soft: rgba(var(--rgb-primary-color, 3, 169, 244), 0.12);
-                    --uc-track: rgba(var(--rgb-primary-text-color, 33, 33, 33), 0.08);
+                    --uc-info: var(--info-color, #039be5);
+                    --uc-neutral: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    /* How far a row's hover reaches past its text. */
+                    --uc-tint: 6px;
+                }
+
+                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a hover 4 px. */
+                ha-card.narrow {
+                    padding: 12px;
+                    --look-pad: 12px;
+                    --uc-tint: 4px;
                 }
 
                 button {
@@ -1255,63 +1178,50 @@ export class UpdatesCard extends LitElement {
                     outline-offset: -2px;
                 }
 
-                .hd {
-                    flex: none;
-                    display: flex;
-                    align-items: center;
-                    gap: 10px;
-                    padding: 12px 12px 0 16px;
+                .action:focus-visible,
+                .show:focus-visible,
+                .install:focus-visible {
+                    outline-offset: 1px;
                 }
 
-                /* An icon before the title for the card's state, as in wud-queue-card. Green is for nothing to do. */
+                /* The disc before the title takes the colour of the card's state. Green is for nothing to do. */
                 .hd-icon {
-                    flex: none;
-                    color: var(--success-color, #43a047);
+                    --look-state: var(--success-color, #43a047);
                 }
 
                 .hd-icon.pending,
                 .hd-icon.running {
-                    color: var(--primary-color);
+                    --look-state: var(--uc-info);
                 }
 
                 .hd-icon.unreachable,
                 .hd-icon.problem {
-                    color: var(--warning-color, #ffa600);
+                    --look-state: var(--warning-color, #ffa600);
                 }
 
                 .hd-icon.failed {
-                    color: var(--error-color, #db4437);
-                }
-
-                /* A letter's blank side bearing, about 0.083 em in Roboto, grows with the title's size, so the title moves left by
-                   its difference to the 12 px status line's to start where that line's letters do. */
-                .hd-title {
-                    flex: 1 1 auto;
-                    min-width: 0;
-                    margin-left: calc(12px * 0.083 - 0.083em);
-                    font-size: var(--ha-card-header-font-size, 18px);
-                    line-height: 1.4;
-                }
-
-                .hd-sub {
-                    flex: none;
-                    padding: 0 16px 2px;
-                    font-size: 12px;
+                    --look-state: var(--error-color, #db4437);
                 }
 
                 /* With no title, the status line takes its place beside the icon, at its own size. */
                 .hd-title.hd-status {
                     font-size: 12px;
+                    line-height: 16px;
                 }
 
-                /* Under the icon, the status line starts where the title does: the header's padding, the icon and the gap. */
-                .hd:has(.hd-icon) + .hd-sub {
-                    padding-left: 50px;
+                /* The texts above the list and the line under it keep to one line, cut short with their text as a tooltip. */
+                .hd-sub,
+                .grp-name,
+                .switch-text {
+                    min-width: 0;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
                 }
 
                 .message {
-                    padding: 4px 16px 14px;
-                    font-size: 12px;
+                    margin-top: 8px;
+                    font-size: 13px;
                     color: var(--secondary-text-color);
                 }
 
@@ -1321,11 +1231,12 @@ export class UpdatesCard extends LitElement {
                     display: flex;
                     align-items: center;
                     gap: 4px;
-                    font-size: 12.5px;
+                    font-size: 12px;
+                    line-height: 18px;
                     font-weight: 500;
                     color: var(--text-primary-color, #fff);
                     background: var(--primary-color);
-                    border-radius: 16px;
+                    border-radius: 999px;
                     padding: 5px 12px;
                     white-space: nowrap;
                     --mdc-icon-size: 16px;
@@ -1335,9 +1246,10 @@ export class UpdatesCard extends LitElement {
                     display: none;
                 }
 
+                /* Stopping the run: the error colour says that it ends something. */
                 .action.ghost {
                     color: var(--primary-text-color);
-                    background: var(--uc-track);
+                    background: color-mix(in srgb, var(--error-color, #db4437) 15%, transparent);
                 }
 
                 .action.ghost ha-icon {
@@ -1353,40 +1265,61 @@ export class UpdatesCard extends LitElement {
                     flex: none;
                     display: flex;
                     gap: 3px;
-                    margin: 8px 16px 0;
+                    margin-top: 8px;
                 }
 
                 .seg {
                     flex: 1 1 0;
                     height: 4px;
                     border-radius: 2px;
-                    background: color-mix(in srgb, var(--secondary-text-color) 35%, transparent);
+                    background-color: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
+                    transition: background-color 0.6s ease-out;
                 }
 
                 .seg.running {
-                    background: var(--primary-color);
-                    opacity: 0.6;
+                    background-color: color-mix(in srgb, var(--uc-info) 60%, transparent);
                 }
 
                 .seg.done {
-                    background: var(--success-color, #43a047);
+                    background-color: var(--success-color, #43a047);
                 }
 
-                /* The room a whole row leaves over goes under the header. */
-                .list,
-                .message {
-                    margin-top: var(--uc-spare, 0px);
-                }
-
+                /*
+                 * The room above it is a margin, so the scrollbar starts where the first row does. A row's hover reaches
+                 * past its text at both ends: the list makes room for it at its start, and at its end it is the room the
+                 * scrollbar leaves.
+                 */
                 .list {
                     flex: 1 1 auto;
                     min-height: 0;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
+                    margin-top: 10px;
+                    margin-inline-start: calc(-1 * var(--uc-tint));
+                    padding-inline-start: var(--uc-tint);
                 }
 
-                .cols {
-                    padding: 6px 0 4px;
+                /* Following its content, the list is as tall as its rows, up to the height the config gives it. */
+                .follows > .list {
+                    flex: 0 1 auto;
+                    max-height: var(--uc-list);
+                }
+
+                /* The list's end keeps off the line under it. */
+                .list + .switch {
+                    margin-top: 8px;
+                }
+
+                /* Following its content, the line under the list is at the card's end, whatever a whole row leaves over. */
+                .follows > .list:not(:last-child) {
+                    margin-bottom: 8px;
+                }
+
+                .follows > .list + .switch {
+                    margin-top: auto;
+                }
+
+                /* The card slides to its new height with the fold that changes it. */
+                ha-card.look-sliding {
+                    transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
                 }
 
                 .fold {
@@ -1400,9 +1333,12 @@ export class UpdatesCard extends LitElement {
                     grid-template-rows: 1fr;
                 }
 
+                /* It clips what slides, so it reaches as far as a row's hover does. */
                 .fold-in {
                     min-height: 0;
                     overflow: hidden;
+                    margin: 0 calc(-1 * var(--uc-tint));
+                    padding: 0 var(--uc-tint);
                 }
 
                 /* Side by side when there is room, each group laid out by its own width. */
@@ -1411,11 +1347,12 @@ export class UpdatesCard extends LitElement {
                     min-width: 0;
                 }
 
-                @container (min-width: 700px) {
+                /* From 700 px of card, less its padding and border. */
+                @container (min-width: 666px) {
                     .cols {
                         display: grid;
                         grid-template-columns: 1fr 1fr;
-                        column-gap: 8px;
+                        column-gap: 16px;
                         align-items: start;
                     }
 
@@ -1429,25 +1366,67 @@ export class UpdatesCard extends LitElement {
                     display: flex;
                     align-items: center;
                     gap: 8px;
-                    padding: 10px 12px 2px 16px;
-                    font-size: 12px;
-                    font-weight: 500;
-                    letter-spacing: 0.02em;
-                    text-transform: uppercase;
-                    color: var(--secondary-text-color);
+                    padding: 6px 0;
+                    font-size: 14px;
+                    line-height: 18px;
+                    font-weight: 600;
                 }
 
-                .grp-h .n {
+                /*
+                 * Where a group has a heading, the groups are 10 px apart. Each has the room above it and the list takes
+                 * the first one's back, so a column's first group is at the list's top wherever it is among them.
+                 */
+                .cols:has(.grp-h) {
+                    margin-top: -10px;
+                }
+
+                .cols:has(.grp-h) > .fold > .fold-in > .group,
+                .cols:has(.grp-h) > .group {
+                    margin-top: 10px;
+                }
+
+                .grp-h .count {
+                    margin-left: 0;
                     font-weight: 400;
                 }
 
-                .grp-body {
-                    margin-left: 16px;
-                    border-left: 2px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+                /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. A lit row keeps 4 px off its every side. */
+                .panel {
+                    padding: 4px calc(var(--uc-tint) + 4px);
+                    border-radius: 10px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
                 }
 
-                .grp-body .row {
-                    padding-left: 12px;
+                /*
+                 * A rule above each row and bunch but a panel's first, which is under the panel's edge or its heading. It
+                 * is a line of its own, as wide as the row's text, as one drawn by the row would bend with its corners.
+                 */
+                .panel .row:not(.sib),
+                .panel .sum,
+                .group + .group > .quiet-sum {
+                    position: relative;
+                }
+
+                .panel .row:not(.sib)::before,
+                .panel .sum::before,
+                .group + .group > .quiet-sum::before {
+                    content: "";
+                    position: absolute;
+                    top: 0;
+                    left: var(--uc-tint);
+                    right: var(--uc-tint);
+                    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
+                }
+
+                .panel > .sum:first-child::before,
+                .panel > .grp-h + .sum::before,
+                .panel > :is(.grp-body:first-child, .grp-h + .grp-body) > .row:first-child::before {
+                    content: none;
+                }
+
+                /* What a bunch or a count opens to is a level under it. */
+                .kids {
+                    padding-left: 16px;
                 }
 
                 .row,
@@ -1455,9 +1434,11 @@ export class UpdatesCard extends LitElement {
                     display: flex;
                     align-items: center;
                     gap: 10px;
-                    width: 100%;
+                    width: calc(100% + 2 * var(--uc-tint));
                     box-sizing: border-box;
-                    padding: 3px 12px 3px 16px;
+                    margin: 0 calc(-1 * var(--uc-tint));
+                    padding: 3px var(--uc-tint);
+                    border-radius: 8px;
                     min-height: 40px;
                     cursor: pointer;
                 }
@@ -1466,10 +1447,17 @@ export class UpdatesCard extends LitElement {
                     min-height: 44px;
                 }
 
+                /* At the row's end, in the place of a row's install button. Points right while its fold is shut and turns down as it opens. */
                 .chev {
                     flex: none;
+                    margin: 0 6px;
                     --mdc-icon-size: 20px;
                     color: var(--secondary-text-color);
+                    transition: transform var(--ha-animation-duration-normal, 250ms) ease;
+                }
+
+                .sum[aria-expanded="true"] .chev {
+                    transform: rotate(90deg);
                 }
 
                 .info {
@@ -1492,7 +1480,7 @@ export class UpdatesCard extends LitElement {
 
                 .ver {
                     font-family: var(--ha-font-family-code, ui-monospace, monospace);
-                    font-size: 11.5px;
+                    font-size: 12px;
                     color: var(--secondary-text-color);
                 }
 
@@ -1507,7 +1495,50 @@ export class UpdatesCard extends LitElement {
                     display: flex;
                     align-items: center;
                     justify-content: flex-end;
+                    gap: 6px;
                     color: var(--secondary-text-color);
+                }
+
+                /* A group's row while nothing waits: its counts are at its end, and go under its name where they don't fit beside it. */
+                .quiet-sum {
+                    flex-wrap: wrap;
+                    row-gap: 0;
+                }
+
+                .quiet-sum .info {
+                    flex: 1 0 auto;
+                    max-width: 100%;
+                }
+
+                .quiet-sum .end {
+                    max-width: 100%;
+                    margin-left: auto;
+                    flex-wrap: wrap;
+                    gap: 0 8px;
+                    font-size: 12px;
+                    white-space: nowrap;
+                }
+
+                .away {
+                    color: var(--warning-color, #ffa600);
+                }
+
+                /* An opened group's panel keeps off the rule of the group after it. */
+                .quiet-sum ~ .fold .panel {
+                    margin-bottom: 8px;
+                }
+
+                .report {
+                    font-size: 12px;
+                    line-height: 20px;
+                    color: var(--secondary-text-color);
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+
+                .report:last-child {
+                    margin-bottom: 6px;
                 }
 
                 .muted {
@@ -1515,25 +1546,25 @@ export class UpdatesCard extends LitElement {
                 }
 
                 .count {
-                    font-size: 11px;
+                    display: inline-block;
+                    font-size: 12px;
+                    line-height: 18px;
                     color: var(--secondary-text-color);
-                    background: var(--uc-track);
-                    border-radius: 8px;
-                    padding: 0 6px;
+                    background: var(--uc-neutral);
+                    border-radius: 999px;
+                    padding: 0 8px;
                     margin-left: 6px;
-                    vertical-align: 1px;
                     white-space: nowrap;
                 }
 
                 .install {
-                    width: 30px;
-                    height: 30px;
+                    width: 32px;
+                    height: 32px;
                     border-radius: 50%;
-                    background: color-mix(in srgb, var(--primary-color) 30%, transparent);
-                    color: var(--primary-text-color);
+                    color: var(--secondary-text-color);
                     display: grid;
                     place-items: center;
-                    --mdc-icon-size: 17px;
+                    --mdc-icon-size: 20px;
                 }
 
                 .install:disabled {
@@ -1545,31 +1576,31 @@ export class UpdatesCard extends LitElement {
                     display: inline-flex;
                     align-items: center;
                     gap: 3px;
-                    font-size: 11px;
-                    font-weight: 500;
-                    border-radius: 10px;
-                    padding: 1px 8px;
+                    font-size: 12px;
+                    line-height: 18px;
+                    border-radius: 999px;
+                    padding: 0 8px;
                     white-space: nowrap;
                     --mdc-icon-size: 12px;
                 }
 
                 .pill.running {
-                    background: var(--uc-soft);
-                    color: var(--primary-color);
+                    background: color-mix(in srgb, var(--uc-info) 15%, transparent);
+                    color: var(--uc-info);
                 }
 
                 .pill.done {
-                    background: rgba(var(--rgb-success-color, 67, 160, 71), 0.12);
+                    background: color-mix(in srgb, var(--success-color, #43a047) 15%, transparent);
                     color: var(--success-color, #43a047);
                 }
 
                 .pill.failed {
-                    background: rgba(var(--rgb-error-color, 219, 68, 55), 0.1);
+                    background: color-mix(in srgb, var(--error-color, #db4437) 15%, transparent);
                     color: var(--error-color, #db4437);
                 }
 
                 .pill.off {
-                    background: var(--uc-track);
+                    background: var(--uc-neutral);
                     color: var(--secondary-text-color);
                 }
 
@@ -1583,19 +1614,24 @@ export class UpdatesCard extends LitElement {
                     }
                 }
 
+                /* As the last thing a panel shows, a notice is as far from its end as from its sides. */
+                .panel > .grp-body:is(:last-child, :has(+ .fold:not(.open):last-child)) > :is(.errline, .noteline):last-child {
+                    margin-bottom: 0;
+                }
+
+                /* A notice belongs to the row above it: it keeps off that row's hover and is as wide as it. */
                 .errline {
-                    margin: 0 12px 6px 12px;
+                    margin: 4px calc(-1 * var(--uc-tint)) 8px;
                     padding: 6px 9px;
                     border-radius: 8px;
                     font-size: 12px;
                     color: var(--error-color, #db4437);
-                    background: rgba(var(--rgb-error-color, 219, 68, 55), 0.1);
+                    background: color-mix(in srgb, var(--error-color, #db4437) 10%, transparent);
                 }
 
                 /* A count reads as a quantity rather than a version. */
                 .ver.qty {
                     font-family: inherit;
-                    font-size: 12px;
                 }
 
                 /* The oldest update has waited too long. */
@@ -1608,7 +1644,7 @@ export class UpdatesCard extends LitElement {
                 .item {
                     padding: 1px 12px;
                     font-family: var(--ha-font-family-code, ui-monospace, monospace);
-                    font-size: 11.5px;
+                    font-size: 12px;
                     line-height: 1.5;
                     color: var(--secondary-text-color);
                     overflow-wrap: anywhere;
@@ -1624,12 +1660,12 @@ export class UpdatesCard extends LitElement {
                 }
 
                 .noteline {
-                    margin: 0 12px 6px 12px;
+                    margin: 4px calc(-1 * var(--uc-tint)) 8px;
                     padding: 6px 9px;
                     border-radius: 8px;
                     font-size: 12px;
                     color: var(--primary-text-color);
-                    background: rgba(var(--rgb-warning-color, 255, 166, 0), 0.14);
+                    background: color-mix(in srgb, var(--warning-color, #ffa600) 14%, transparent);
                     overflow-wrap: anywhere;
                 }
 
@@ -1655,26 +1691,23 @@ export class UpdatesCard extends LitElement {
                     max-width: 100%;
                 }
 
-                /* A rule above it, inset as the rows are, keeps it apart from the rows before it. */
+                /* A rule above it keeps it apart from the rows before it. */
                 .off-line {
-                    --uc-inset: 16px;
                     display: flex;
                     align-items: center;
                     gap: 8px;
                     width: 100%;
                     box-sizing: border-box;
                     margin-top: 6px;
-                    padding: 10px 12px 2px var(--uc-inset);
-                    background: linear-gradient(var(--divider-color, rgba(0, 0, 0, 0.12)), var(--divider-color, rgba(0, 0, 0, 0.12)))
-                        no-repeat left var(--uc-inset) top 0 / calc(100% - var(--uc-inset) - 12px) 1px;
+                    padding: 10px 0 2px;
+                    border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
                     font-size: 12px;
                     color: var(--secondary-text-color);
-                    opacity: 0.8;
                     --mdc-icon-size: 16px;
                 }
 
                 .off-state {
-                    font-size: 11.5px;
+                    font-size: 12px;
                     white-space: nowrap;
                 }
 
@@ -1691,76 +1724,39 @@ export class UpdatesCard extends LitElement {
                     width: 100%;
                     box-sizing: border-box;
                     border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
-                    padding: 9px 16px;
-                    font-size: 12.5px;
+                    padding-top: 9px;
+                    font-size: 12px;
                     color: var(--secondary-text-color);
                 }
 
-                /*
-                 * While nothing waits, the line of those up to date stays above the list, out of what scrolls, with room
-                 * above it as the groups have while updates wait, and what a whole row leaves over on top of that.
-                 */
+                /* While nothing waits and the groups have no rows of their own, the line of those up to date is above the list. */
                 .switch.quiet {
-                    flex: none;
-                    margin-top: calc(var(--uc-spare, 0px) + ${QUIET_GAP_PX}px);
+                    margin-top: 10px;
                 }
 
-                .switch.quiet + .list {
-                    margin-top: 0;
+                /* In a group under 374 px wide, what a bunch opens to gives some of its room back. */
+                @container (max-width: 374px) {
+                    .kids {
+                        padding-left: 10px;
+                    }
                 }
 
-                /* A narrow card gives the rows the room its indents would take, and the title the room of the button's text. */
-                @container (max-width: 300px) {
-                    .hd,
-                    .row,
-                    .sum,
-                    .grp-h {
-                        padding-left: 10px;
-                    }
+                /* Where the button's text would cut the title short, as measured, the button is only its icon. */
+                .tight .action {
+                    width: 32px;
+                    height: 32px;
+                    padding: 0;
+                    border-radius: 50%;
+                    justify-content: center;
+                    --mdc-icon-size: 20px;
+                }
 
-                    .off-line {
-                        --uc-inset: 10px;
-                    }
+                .tight .action ha-icon {
+                    display: inline-flex;
+                }
 
-                    .hd-sub,
-                    .switch {
-                        padding-left: 10px;
-                        padding-right: 10px;
-                    }
-
-                    .hd:has(.hd-icon) + .hd-sub {
-                        padding-left: 44px;
-                    }
-
-                    .bar {
-                        margin-left: 10px;
-                        margin-right: 10px;
-                    }
-
-                    .grp-body {
-                        margin-left: 10px;
-                    }
-
-                    .grp-body .row {
-                        padding-left: 8px;
-                    }
-
-                    .action {
-                        width: 32px;
-                        height: 32px;
-                        padding: 0;
-                        border-radius: 50%;
-                        justify-content: center;
-                        --mdc-icon-size: 18px;
-                    }
-
-                    .action ha-icon {
-                        display: inline-flex;
-                    }
-
-                    .action span {
-                        display: none;
-                    }
+                .tight .action span {
+                    display: none;
                 }
 
                 /*
@@ -1788,13 +1784,13 @@ export class UpdatesCard extends LitElement {
                 }
 
                 /*
-                 * With install buttons in the list, shut bunches' too, the rows without one keep its 30 px and the gap free,
+                 * With install buttons in the list, shut bunches' too, the rows without one keep its 32 px and the gap free,
                  * so every version ends at the same line. A pill is as wide as its text, so its row keeps none.
                  */
                 .beside:has(.list .install) .row:not(.sib, :has(> .end)),
                 .beside:has(.list .install) .sum:not(:has(> .end)),
                 .beside:has(.list .install) .row.sib:has(> .end > .ver) {
-                    padding-right: 52px;
+                    padding-right: calc(var(--uc-tint) + 42px);
                 }
 
                 /* Measuring: each name at its longest word, never broken inside one, beside its whole version. */
@@ -1805,114 +1801,40 @@ export class UpdatesCard extends LitElement {
                     overflow-wrap: normal;
                 }
 
-                /* Held to a height, the texts above the list and the line under it keep to one line, cut short with their text as a tooltip. */
-                .held .hd-title,
-                .held .hd-sub,
-                .held .grp-name,
-                .held .switch-text {
-                    min-width: 0;
-                    white-space: nowrap;
-                    overflow: hidden;
-                    text-overflow: ellipsis;
-                }
-
-                /* Held, the list scrolls, so its scrollbar and its end keep off the card's edges. A shut one has neither. */
-                .held .list:not(.shut) {
-                    scrollbar-gutter: stable;
-                    margin-right: 4px;
-                    margin-bottom: 8px;
-                }
-
-                .held .cols {
-                    padding-bottom: 0;
-                }
-
-                /* Held and shut, the room under the line goes to the check and the groups' lines instead of the list. */
-                .held .list.shut {
-                    flex: none;
-                }
-
-                /* With more groups than fit, it scrolls from its top. The list is shut, so it is the card's only scroller. */
-                .idle {
-                    flex: 1 1 auto;
-                    min-height: 0;
-                    overflow-y: auto;
-                    scrollbar-width: thin;
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    justify-content: safe center;
-                    gap: 4px;
-                    padding: 0 16px 12px;
-                    color: var(--secondary-text-color);
-                }
-
-                .idle-icon {
-                    --mdc-icon-size: 64px;
-                    flex: none;
-                    margin-bottom: 4px;
-                    color: var(--success-color, #43a047);
-                    opacity: 0.5;
-                }
-
-                /* When the room fits it with its lines. Its size and the room under it add up to LARGE_CHECK_PX. */
-                .idle-icon.large {
-                    --mdc-icon-size: 100px;
-                    margin-bottom: 20px;
-                }
-
-                /* Each line is centred on its own, under the check. */
-                .idle-lines {
-                    display: flex;
-                    flex-direction: column;
-                    align-items: center;
-                    gap: 4px;
-                    min-width: 0;
-                    max-width: 100%;
-                }
-
-                /* A line wraps rather than cut short, as the room scrolls when they don't fit, its icon centred on its text. */
-                .idle-line {
-                    display: flex;
-                    align-items: center;
-                    gap: 6px;
-                    max-width: 100%;
-                    font-size: 12px;
-                    line-height: 16px;
-                    --mdc-icon-size: 16px;
-                }
-
-                .idle-line ha-icon {
-                    flex: none;
-                }
-
-                .idle-line.sub {
-                    color: var(--secondary-text-color);
-                }
-
-                .idle-line span {
-                    min-width: 0;
-                    overflow-wrap: anywhere;
-                }
-
                 .grp-name {
                     flex: 0 1 auto;
                 }
 
-                /* The rows the card fills, and the room under the header, change along with a slide, not on ha-card's own timing. */
-                ha-card.sliding {
-                    transition: min-height var(--ha-animation-duration-normal, 250ms) ease;
-                }
+                /* A touch leaves nothing lit, and nothing lights in the primary colour, which is for what is chosen. */
+                @media (hover: hover) {
+                    /* A row opens its entity. Lit, it has no rule above it. */
+                    .row:hover::before {
+                        content: none;
+                    }
 
-                ha-card.sliding > .list {
-                    transition:
-                        margin var(--ha-animation-duration-normal, 250ms) ease,
-                        padding var(--ha-animation-duration-normal, 250ms) ease;
-                }
+                    .row:hover {
+                        background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+                    }
 
-                /* While nothing waits, the room is the margin above the line of those up to date. */
-                ha-card.sliding > .switch.quiet {
-                    transition: margin var(--ha-animation-duration-normal, 250ms) ease;
+                    .sum:hover .chev,
+                    .show:hover {
+                        color: var(--primary-text-color);
+                    }
+
+                    /* A click of its own on a row that is lit already, so its disc is a tint on the row's. */
+                    .install:not(:disabled):hover {
+                        color: var(--primary-text-color);
+                        background: color-mix(in srgb, var(--secondary-text-color) 24%, transparent);
+                    }
+
+                    .action.ghost:not(:disabled):hover {
+                        filter: none;
+                        background: color-mix(in srgb, var(--error-color, #db4437) 26%, transparent);
+                    }
+
+                    .action:not(:disabled):hover {
+                        filter: brightness(1.1);
+                    }
                 }
 
                 @media (prefers-reduced-motion: reduce) {
@@ -1921,9 +1843,9 @@ export class UpdatesCard extends LitElement {
                     }
 
                     .fold,
-                    ha-card.sliding,
-                    ha-card.sliding > .list,
-                    ha-card.sliding > .switch.quiet {
+                    .chev,
+                    .seg,
+                    ha-card.look-sliding {
                         transition: none;
                     }
                 }
