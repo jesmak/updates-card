@@ -6,6 +6,7 @@
         "invalid_configuration": "Virheelliset asetukset",
         "removed_options": "Nämä asetukset eivät ole enää käytössä, {options}. Poista ne. Lisätietoja README:n päivitysosiosta.",
         "invalid_rows": "Virheellinen rows. Sen on oltava kokonaisluku, vähintään {min}.",
+        "invalid_height": "Virheellinen height. Sen on oltava luku pikseleinä, vähintään {min}.",
         "invalid_list_rows": "Virheellinen list_rows. Sen on oltava kokonaisluku, vähintään 1.",
         "no_entities": "Päivitysentiteettejä ei löytynyt",
         "all_current": "Kaikki ajan tasalla",

@@ -846,18 +846,27 @@ var ScrollFade = class {
   }
 };
 
-// src/size.ts
+// src/list-size.ts
 var ROW_PX = 56;
 var ROW_GAP_PX = 8;
-var MIN_ROWS = 5;
 var DEFAULT_LIST_ROWS = 4;
-var REMOVED_OPTIONS = ["height_mode", "height", "max_height", "row_step", "scroll_indicator"];
+var REMOVED_OPTIONS = ["height_mode", "max_height", "row_step", "scroll_indicator"];
 function removedOptions(config) {
   return REMOVED_OPTIONS.filter((name) => name in config);
 }
-function validRows(config) {
+function rowsHeight(rows) {
+  return rows * (ROW_PX + ROW_GAP_PX) - ROW_GAP_PX;
+}
+function rowsOf(height) {
+  return Math.max(1, Math.ceil((height + ROW_GAP_PX) / (ROW_PX + ROW_GAP_PX)));
+}
+function validRows(config, minRows) {
   const rows = config.rows;
-  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= MIN_ROWS;
+  return rows === void 0 || rows === null || Number.isInteger(rows) && rows >= minRows;
+}
+function validHeight(config, minRows) {
+  const height = config.height;
+  return height === void 0 || height === null || typeof height === "number" && height >= rowsHeight(minRows);
 }
 function validListRows(config) {
   const rows = config.list_rows;
@@ -866,25 +875,33 @@ function validListRows(config) {
 function layoutRows(config) {
   return config.grid_options ? config.grid_options.rows : config.layout_options?.grid_rows;
 }
-function heightOf(rows) {
-  return rows * (ROW_PX + ROW_GAP_PX) - ROW_GAP_PX;
-}
 function wholeRows(height) {
-  return heightOf(Math.max(1, Math.ceil((height + ROW_GAP_PX) / (ROW_PX + ROW_GAP_PX))));
+  return rowsHeight(rowsOf(height));
 }
 function listHeight(config) {
   return (config.list_rows ?? DEFAULT_LIST_ROWS) * (ROW_PX + ROW_GAP_PX);
+}
+function ownHeight(config) {
+  if (typeof config.rows === "number") {
+    return rowsHeight(config.rows);
+  }
+  return typeof config.height === "number" ? config.height : void 0;
+}
+function gridRows(config) {
+  const height = ownHeight(config);
+  return height === void 0 ? void 0 : rowsOf(height);
 }
 function heightStyle(config, layout) {
   if (layout === "grid" && typeof layoutRows(config) === "number") {
     return "height: 100%";
   }
-  return typeof config.rows === "number" ? `height: ${heightOf(config.rows)}px` : "";
+  const height = ownHeight(config);
+  return height === void 0 ? "" : `height: ${height}px`;
 }
-function cardSize(config) {
+function cardSize(config, rest = 2) {
   const set = layoutRows(config);
-  const rows = typeof set === "number" ? set : config.rows;
-  return Math.ceil((typeof rows === "number" ? heightOf(rows) : wholeRows(listHeight(config) + 2 * (ROW_PX + ROW_GAP_PX))) / 50);
+  const held = typeof set === "number" ? rowsHeight(set) : ownHeight(config);
+  return Math.ceil((held ?? wholeRows(listHeight(config) + rest * (ROW_PX + ROW_GAP_PX))) / 50);
 }
 function filledHeights(rest, list, most) {
   const content = rest + Math.min(list, most);
@@ -901,6 +918,7 @@ var en_default = {
     invalid_configuration: "Invalid configuration",
     removed_options: "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
     invalid_rows: "Invalid rows. It must be a whole number of at least {min}.",
+    invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
     invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     no_entities: "No update entities found",
     all_current: "All up to date",
@@ -1000,6 +1018,7 @@ var fi_default = {
     invalid_configuration: "Virheelliset asetukset",
     removed_options: "N\xE4m\xE4 asetukset eiv\xE4t ole en\xE4\xE4 k\xE4yt\xF6ss\xE4, {options}. Poista ne. Lis\xE4tietoja README:n p\xE4ivitysosiosta.",
     invalid_rows: "Virheellinen rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n {min}.",
+    invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
     invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     no_entities: "P\xE4ivitysentiteettej\xE4 ei l\xF6ytynyt",
     all_current: "Kaikki ajan tasalla",
@@ -2032,6 +2051,7 @@ registry.customCards.push({
 });
 var px = (value) => parseFloat(value) || 0;
 var SLACK_PX = 0.01;
+var MIN_ROWS = 5;
 var LIST_END_PX = 8;
 var NARROW_PX = 400;
 function slideLeft(part) {
@@ -2117,8 +2137,11 @@ var UpdatesCard = class extends i4 {
     if (removed.length > 0) {
       throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
     }
-    if (!validRows(config)) {
+    if (!validRows(config, MIN_ROWS)) {
       throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(MIN_ROWS)));
+    }
+    if (!validHeight(config, MIN_ROWS)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(MIN_ROWS))));
     }
     if (!validListRows(config)) {
       throw new Error(translate(browserLanguage(), "common.invalid_list_rows"));
@@ -2128,10 +2151,10 @@ var UpdatesCard = class extends i4 {
   getCardSize() {
     return cardSize(this.config ?? {});
   }
-  /** With no rows of its own the card follows its content, which the layout tab calls automatic. */
+  /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
   getGridOptions() {
-    const rows = this.config?.rows;
-    return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...typeof rows === "number" ? { rows } : {} };
+    const rows = gridRows(this.config ?? {});
+    return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
   }
   /** Whether the title is set empty, so the status line takes its place in the header. */
   untitled() {

@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { HomeAssistant } from "../src/hass";
 import { browserLanguage, translate } from "../src/localize/localize";
-import { filledHeights } from "../src/size";
+import { filledHeights } from "../src/list-size";
 import "../src/updates-card";
 import type { UpdatesCard } from "../src/updates-card";
 import type { UpdatesCardConfig } from "../src/types";
@@ -400,12 +400,15 @@ describe("updates-card", () => {
         expect((one(element, "ha-card") as HTMLElement).style.minHeight).toBe("");
     });
 
-    it("refuses the height options it had before rows, naming them, and rows that aren't a whole number of at least five", () => {
+    it("refuses the removed height options by name, a height under five rows, and rows that are not a whole number from five up", () => {
         const element = document.createElement("updates-card");
         const config = (extra: Record<string, unknown>) => ({ type: "custom:updates-card", ...CONFIG, ...extra }) as UpdatesCardConfig;
         expect(() => element.setConfig(config({ height_mode: "max", max_height: 300 }))).toThrow(/in use, height_mode, max_height\./);
         expect(() => element.setConfig(config({ row_step: "half" }))).toThrow(/in use, row_step\./);
-        expect(() => element.setConfig(config({ height: null }))).toThrow(/in use, height\./);
+        expect(() => element.setConfig(config({ height: 300 }))).toThrow(
+            translate(browserLanguage(), "common.invalid_height").replace("{min}", "312"),
+        );
+        expect(() => element.setConfig(config({ height: 320 }))).not.toThrow();
         expect(() => element.setConfig(config({ scroll_indicator: "fade" }))).toThrow(/in use, scroll_indicator\./);
         for (const value of [0, 1.5, "2"]) {
             expect(() => element.setConfig(config({ list_rows: value }))).toThrow(translate(browserLanguage(), "common.invalid_list_rows"));

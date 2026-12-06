@@ -64,6 +64,7 @@ These are for a dashboard fitted by hand, such as a wall display. The visual edi
 | Name             | Type    | Description                                                                                                                                                                                    | Default |
 | ---------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
 | `rows`           | number  | Holds the card to this many rows of a sections view, 5 or more, where there is no layout tab to do it, such as a masonry or panel view or a stack. Rows set in the layout tab are used instead |         |
+| `height`         | number  | Holds the card to this many pixels instead, 312 or more, for a dashboard fitted by the pixel. `rows` is used instead when both are set                                                         |         |
 | `hide_scrollbar` | boolean | Hides the list's scrollbar. The list still fades at the edge where it runs on                                                                                                                  | `false` |
 
 ### Group options
@@ -183,13 +184,14 @@ longer, with the whole text as a tooltip.
 
 ## Upgrading from 1.x
 
-A card with `height_mode`, `height`, `max_height`, `row_step` or `scroll_indicator` shows an error that names them
-until they are removed.
+A card with `height_mode`, `max_height`, `row_step` or `scroll_indicator` shows an error that names them until they are
+removed.
 
 - **`height_mode: max` with `max_height`** becomes `list_rows`, the list's greatest height in rows of 64 pixels. The
   card still follows its content.
-- **`height_mode: fixed` with `height`** becomes rows in the layout tab of a sections view, or `rows` elsewhere, where a
-  row is 64 pixels less the last one's 8. A card that had `height: 440` gets `rows: 7`.
+- **`height_mode: fixed` with `height`** keeps its `height`, from 312 pixels up, once `height_mode` is removed. Rows in
+  the layout tab of a sections view, or `rows` elsewhere, do the same in whole rows, where a row is 64 pixels less the
+  last one's 8. A card that had `height: 440` is as tall with `rows: 7`.
 - **`row_step`** has nothing in its place. The card ends on whole rows.
 - **`scroll_indicator: fade`** becomes `hide_scrollbar: true`. The other two values have nothing in their place, as the
   list now always fades its edge and shows its scrollbar.
@@ -293,7 +295,7 @@ file the Marketplace installs and is committed to the repository.
 | `src/updates-card.ts`     | The card itself, and how it follows installs                                        |
 | `src/editor.ts`           | The visual editor                                                                   |
 | `src/updates.ts`          | Choosing each group's entities, the rows, unreachable devices, folding and statuses |
-| `src/size.ts`             | The card's height in rows                                                           |
+| `src/list-size.ts`        | The card's height in rows                                                           |
 | `src/look.ts`             | The header, the scrollbar and other looks shared with the author's other cards      |
 | `src/fade.ts`             | The fading edges of what scrolls, shared with the author's other cards              |
 | `src/localize/languages/` | The card's texts, one JSON file per language                                        |

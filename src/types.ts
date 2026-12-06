@@ -1,5 +1,5 @@
 import type { LovelaceCardConfig } from "./hass";
-import type { SizeConfig } from "./size";
+import type { SizeConfig } from "./list-size";
 
 /**
  * One entity a group lists, with what its row reads from it. A count sensor's list and age, a problem sensor's
