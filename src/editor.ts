@@ -6,7 +6,7 @@
  * its name and the attributes its kind of row reads.
  */
 import { LitElement, css, html, nothing } from "lit";
-import { DEFAULT_LIST_ROWS } from "./list-size";
+import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
@@ -118,7 +118,10 @@ export class UpdatesCardEditor extends LitElement {
             [
                 { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
                 { name: "hide_quiet_groups", selector: { boolean: {} } },
-                { name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } },
+                // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
+                ...(heightStyle(this.config, "grid")
+                    ? []
+                    : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]),
             ],
             {
                 ...this.config,

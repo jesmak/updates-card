@@ -1415,7 +1415,7 @@ export class UpdatesCard extends LitElement {
                     font-weight: 400;
                 }
 
-                /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. A lit row keeps 4 px off its every side. */
+                /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. A lit row keeps at least 4 px off its every side. */
                 .panel {
                     padding: 4px calc(var(--uc-tint) + 4px);
                     border-radius: 10px;
@@ -1466,6 +1466,24 @@ export class UpdatesCard extends LitElement {
                     border-radius: 8px;
                     min-height: 40px;
                     cursor: pointer;
+                }
+
+                /*
+                 * What lights on hover is drawn inside the row: 2 px short of each end, so it stays off the scrollbar,
+                 * and 2 px off the rule above the row and the one under it.
+                 */
+                .row {
+                    position: relative;
+                    /* Keeps the lit area behind the row's own content and in front of what is behind the row. */
+                    isolation: isolate;
+                }
+
+                .row::after {
+                    content: "";
+                    position: absolute;
+                    inset: 3px 2px 2px;
+                    z-index: -1;
+                    border-radius: 8px;
                 }
 
                 .sum {
@@ -1849,12 +1867,8 @@ export class UpdatesCard extends LitElement {
 
                 /* A touch leaves nothing lit, and nothing lights in the primary colour, which is for what is chosen. */
                 @media (hover: hover) {
-                    /* A row opens its entity. Lit, it has no rule above it. */
-                    .row:hover::before {
-                        content: none;
-                    }
-
-                    .row:hover {
+                    /* A row opens its entity. */
+                    .row:hover::after {
                         background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
                     }
 
