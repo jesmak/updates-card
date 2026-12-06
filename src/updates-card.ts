@@ -19,7 +19,19 @@ import "./editor";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import { lookHeader, lookScroll, markBar, revealIn } from "./look";
-import { MIN_ROWS, cardSize, filledHeights, heightStyle, listHeight, removedOptions, validListRows, validRows, wholeRows } from "./size";
+import {
+    cardSize,
+    filledHeights,
+    gridRows,
+    heightStyle,
+    listHeight,
+    removedOptions,
+    rowsHeight,
+    validHeight,
+    validListRows,
+    validRows,
+    wholeRows,
+} from "./list-size";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
 import { bunchesOf, groupsOf, normalizeConfig, scriptOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
@@ -55,6 +67,12 @@ const px = (value: string) => parseFloat(value) || 0;
  * 1/64 px a browser lays out in.
  */
 const SLACK_PX = 0.01;
+
+/**
+ * The least rows the card can be held to. At the narrowest the card's columns give, they fit the header, the status
+ * line, a group's header, one waiting row with its name and versions wrapped, and the line of those up to date.
+ */
+const MIN_ROWS = 5;
 
 /** The room between the list and the line under it, as in the styles. */
 const LIST_END_PX = 8;
@@ -174,8 +192,11 @@ export class UpdatesCard extends LitElement {
         if (removed.length > 0) {
             throw new Error(translate(browserLanguage(), "common.removed_options").replace("{options}", removed.join(", ")));
         }
-        if (!validRows(config)) {
+        if (!validRows(config, MIN_ROWS)) {
             throw new Error(translate(browserLanguage(), "common.invalid_rows").replace("{min}", String(MIN_ROWS)));
+        }
+        if (!validHeight(config, MIN_ROWS)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_height").replace("{min}", String(rowsHeight(MIN_ROWS))));
         }
         if (!validListRows(config)) {
             throw new Error(translate(browserLanguage(), "common.invalid_list_rows"));
@@ -187,10 +208,10 @@ export class UpdatesCard extends LitElement {
         return cardSize(this.config ?? {});
     }
 
-    /** With no rows of its own the card follows its content, which the layout tab calls automatic. */
+    /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
     public getGridOptions(): Record<string, unknown> {
-        const rows = this.config?.rows;
-        return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(typeof rows === "number" ? { rows } : {}) };
+        const rows = gridRows(this.config ?? {});
+        return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
 
     /** Whether the title is set empty, so the status line takes its place in the header. */

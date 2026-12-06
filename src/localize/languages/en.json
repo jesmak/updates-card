@@ -6,6 +6,7 @@
         "invalid_configuration": "Invalid configuration",
         "removed_options": "These options are no longer in use, {options}. Remove them. The README's section on upgrading tells more.",
         "invalid_rows": "Invalid rows. It must be a whole number of at least {min}.",
+        "invalid_height": "Invalid height. It must be a number of pixels, at least {min}.",
         "invalid_list_rows": "Invalid list_rows. It must be a whole number of at least 1.",
         "no_entities": "No update entities found",
         "all_current": "All up to date",

@@ -6,7 +6,7 @@
  * its name and the attributes its kind of row reads.
  */
 import { LitElement, css, html, nothing } from "lit";
-import { DEFAULT_LIST_ROWS } from "./size";
+import { DEFAULT_LIST_ROWS } from "./list-size";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
