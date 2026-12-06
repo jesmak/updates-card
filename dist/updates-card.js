@@ -2586,7 +2586,7 @@ var UpdatesCard = class extends i4 {
                 <span class="end">
                     ${awayText && awayText !== name ? b2`<span class="away">${awayText}</span>` : A}
                     ${currentText && currentText !== name ? b2`<span class="tally">${currentText}</span>` : A}
-                    <ha-icon class="chev" icon="mdi:chevron-right"></ha-icon>
+                    <span class="chev-end"><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span>
                 </span>
             </button>
             ${this.fold(
@@ -2690,7 +2690,9 @@ var UpdatesCard = class extends i4 {
                     <span class="name">${bunch.software}<span class="count">${bunch.rows.length}</span></span>
                     ${this.versions(bunch.from, bunch.latest)}
                 </span>
-                <span class="end">${pill}<ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span>
+                <span class="end"
+                    >${pill}<span class="chev-end"><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span
+                ></span>
             </button>
             ${this.fold(isOpen, b2`<div class="grp-body kids">${keyed(bunch.rows, (r6) => this.waitingRow(byId.get(r6.entity_id), busy))}</div>`)}
         `;
@@ -2761,7 +2763,9 @@ var UpdatesCard = class extends i4 {
     return b2`
             <button class="sum" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
                 <span class="info"><span class="name">${row.name}</span>${this.quantity(row)}</span>
-                <span class="end"><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span>
+                <span class="end"
+                    ><span class="chev-end"><ha-icon class="chev" icon="mdi:chevron-right"></ha-icon></span
+                ></span>
             </button>
             ${this.fold(isOpen, b2`<div class="grp-body kids">${items.map((item) => b2`<div class="item">${item}</div>`)}</div>`)}
         `;
@@ -3269,10 +3273,27 @@ var UpdatesCard = class extends i4 {
                     min-height: 44px;
                 }
 
-                /* At the row's end, in the place of a row's install button. Points right while its fold is shut and turns down as it opens. */
+                /*
+                 * A fold's chevron at a row's end stands where the row's content ends, as the row's start does. The
+                 * arrow is narrower than its 20 px icon, so the icon is in a box that shows 15 px of it: pointing right
+                 * the arrow ends 2 px short of the box's end, pointing down at it. The box clips, so the icon's corners
+                 * reach nowhere as it turns, and nothing scrolls sideways for them.
+                 */
+                .chev-end {
+                    flex: none;
+                    width: 15px;
+                    height: 20px;
+                    overflow: hidden;
+                }
+
+                .chev-end > .chev {
+                    display: flex;
+                    width: 20px;
+                }
+
+                /* Points right while its fold is shut and turns down as it opens. */
                 .chev {
                     flex: none;
-                    margin: 0 6px;
                     --mdc-icon-size: 20px;
                     color: var(--secondary-text-color);
                     transition: transform var(--ha-animation-duration-normal, 250ms) ease;
