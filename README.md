@@ -47,15 +47,15 @@ a problem sensor that says something needs attention.
 
 ## Options
 
-Every option can be set in the card's visual editor, except the two [set in YAML only](#options-set-in-yaml-only).
+Every option can be set in the card's visual editor, except the three [set in YAML only](#options-set-in-yaml-only).
 
-| Name                | Type    | Description                                                                                                                                                                                                                     | Default                            |
-| ------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `title`             | string  | The card's title. Set empty (`""`), the card has none, and its status line takes the title's place beside the icon                                                                                                              | "Updates" in the viewer's language |
-| `groups`            | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                    |
-| `install_action`    | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                    |
-| `hide_quiet_groups` | boolean | While nothing is waiting, the card shrinks to its header and one line that opens to every device. Otherwise each group has a row of its own                                                                                     | `false`                            |
-| `list_rows`         | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                |
+| Name             | Type   | Description                                                                                                                                                                                                                     | Default                            |
+| ---------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `title`          | string | The card's title. Set to a space, or empty (`""`) in YAML, the card has none, and its status line takes the title's place beside the icon. Cleared in the editor, it is the default again                                       | "Updates" in the viewer's language |
+| `groups`         | list   | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                    |
+| `install_action` | action | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                    |
+| `when_quiet`     | string | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                           |
+| `list_rows`      | number | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                |
 
 ### Options set in YAML only
 
@@ -70,7 +70,7 @@ These are for a dashboard fitted by hand, such as a wall display. The visual edi
 ### Group options
 
 A group takes its updates by filters or as a list of chosen entities. The visual editor asks which when a group is
-added, and shows only that way's options. With `entities`, the filters are not used. Either way, its `name` is shown
+added, and shows only that way's options. With `entities`, the filters are not used, except that an entity also in `exclude` is left out. Either way, its `name` is shown
 above it, and a group without one has no heading.
 
 By filters, a group holds every update entity that matches all the filters given. With none given, it holds every
@@ -112,8 +112,10 @@ names of all rows, still work. The visual editor writes them in the shape above 
 **Nothing waiting.** A check before the title, the status line, and a row for each group with how many of its devices
 are up to date and how many are unreachable. Tapping a row opens the group's update entities, muted, with their
 versions. The groups without a name share one row. Each row whose `reported_attribute` tells when its source last
-reported has a line under its group's row, saying how long ago that was. With `hide_quiet_groups` on, there is one line
-counting the devices up to date instead, and its **Show** opens them all by group.
+reported has a line under its group's row, saying how long ago that was. With `when_quiet: line`, there is one line
+counting the devices up to date instead, and its **Show** opens them all by group. With `when_quiet: tiles`, tiles
+over that line tell how many devices and groups there are, how many devices are unreachable, and the version the
+devices are on when they all run the same software on the same one.
 
 **The icon before the title** tells the card's state at a glance, in the theme's colours. It is a check while nothing
 waits, an arrow while updates do, a spinning one while something installs, and a red alert after an install that
@@ -197,7 +199,7 @@ removed.
   list now always fades its edge and shows its scrollbar.
 
 With nothing waiting, the card no longer shows a large check. Each group has a row of its own instead, and
-`hide_quiet_groups: true` brings back the single line.
+`when_quiet: line` brings back the single line.
 
 ## Examples
 

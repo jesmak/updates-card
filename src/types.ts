@@ -72,8 +72,8 @@ export interface UpdatesCardConfig extends LovelaceCardConfig, SizeConfig {
     names?: NameConfig[];
     /** Set in YAML only, for a kiosk: what scrolls shows only its fading edges, and no scrollbar. */
     hide_scrollbar?: boolean;
-    /** While nothing waits, the groups have no rows of their own, and the card is its header and one line. */
-    hide_quiet_groups?: boolean;
+    /** What the card shows while nothing waits: a row for each group, tiles of what there is, or one line. */
+    when_quiet?: WhenQuiet;
     /** What "update all" does, such as a script that installs one device after another. Without it, there is no such button. */
     install_action?: ActionConfig;
 }
@@ -126,3 +126,8 @@ export interface Group {
     /** Every entity the group holds, a problem sensor that is off and so has no row included, for the card to watch. */
     entities: string[];
 }
+
+export type WhenQuiet = "groups" | "tiles" | "line";
+
+/** The first is the default. */
+export const WHEN_QUIET: WhenQuiet[] = ["groups", "tiles", "line"];

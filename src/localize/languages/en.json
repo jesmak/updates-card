@@ -8,6 +8,7 @@
         "invalid_rows": "Invalid rows. It must be a whole number of at least {min}.",
         "invalid_height": "Invalid height. It must be a number of pixels, at least {min}.",
         "invalid_list_rows": "Invalid list_rows. It must be a whole number of at least 1.",
+        "invalid_when_quiet": "Invalid when_quiet. It must be groups, tiles or line.",
         "no_entities": "No update entities found",
         "all_current": "All up to date",
         "current_unreachable": "Up to date · {n} unreachable",
@@ -28,6 +29,11 @@
         "progress": "{done}/{n} done",
         "failed": "{name} wasn't updated",
         "not_installed": "The update ended, but the version is still {version}"
+    },
+    "tile": {
+        "devices": "Devices",
+        "groups": "Groups",
+        "unreachable": "Unreachable"
     },
     "status": {
         "running": "Updating",
@@ -92,7 +98,9 @@
         "install_action_helper": "What the Update all button does, such as a script that updates one device after another. Without it, there is no such button.",
         "list_rows": "Greatest height of the list, in rows",
         "list_rows_helper": "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets.",
-        "hide_quiet_groups": "Hide the groups when nothing is waiting",
-        "hide_quiet_groups_helper": "The card shrinks to its header and one status line. Without this, every group is listed, even one with no updates."
+        "when_quiet": "When nothing is waiting",
+        "when_quiet_groups": "A row for each group",
+        "when_quiet_tiles": "Tiles of what there is",
+        "when_quiet_line": "One line"
     }
 }

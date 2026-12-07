@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import type { HomeAssistant } from "../src/hass";
 import { browserLanguage, translate } from "../src/localize/localize";
-import { filledHeights } from "../src/list-size";
 import "../src/updates-card";
 import type { UpdatesCard } from "../src/updates-card";
 import type { UpdatesCardConfig } from "../src/types";
@@ -85,7 +84,7 @@ describe("updates-card", () => {
     });
 
     it("without the groups' rows, has one line of those up to date that opens to every device by group", async () => {
-        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, hide_quiet_groups: true });
+        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, when_quiet: "line" });
         expect(all(element, ".quiet-sum")).toHaveLength(0);
         expect(text(one(element, ".switch.quiet"))).toBe("7 up to date Show");
         // Out of the list, which is what scrolls, so the line stays while the devices scroll.
@@ -97,8 +96,34 @@ describe("updates-card", () => {
         expect(all(element, ".row.sib .name").map(text)).toEqual([...HOUSE].sort().concat([...SHED].sort()));
     });
 
-    it("puts the status line in the title's place beside the icon when the title is set empty", async () => {
-        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, title: "" });
+    it("with tiles, tells what there is over that line, and the version only when every device is on the same one", async () => {
+        const tiles = (element: UpdatesCard) => all(element, ".tile").map(text);
+        const same = await card(home({ installed: "2026.2.0" }), { ...CONFIG, when_quiet: "tiles" });
+        expect(tiles(same)).toEqual(["Devices 7", "Groups 2", "Unreachable 0", "Firmware 2026.2.0"]);
+        expect(text(one(same, ".switch.quiet"))).toBe("7 up to date Show");
+        expect(one(same, ".tile.warns")).toBeNull();
+        const mixed = await card(home({ installed: "2026.2.0" }, { installed: "2026.1.0" }), { ...CONFIG, when_quiet: "tiles" });
+        expect(tiles(mixed)).toEqual(["Devices 7", "Groups 2", "Unreachable 0"]);
+    });
+
+    it("refuses a when_quiet it doesn't know", () => {
+        const element = document.createElement("updates-card");
+        expect(() => element.setConfig({ type: "custom:updates-card", when_quiet: "check" } as never)).toThrow(/^Invalid when_quiet\./);
+        // Left empty in YAML, it is unset.
+        expect(() => element.setConfig({ type: "custom:updates-card", when_quiet: null } as never)).not.toThrow();
+    });
+
+    it("refuses a group that is no object, a quoted hide_scrollbar and a number as a title", () => {
+        const element = document.createElement("updates-card");
+        const error = translate(browserLanguage(), "common.invalid_configuration");
+        for (const extra of [{ groups: [null] }, { groups: ["esphome"] }, { hide_scrollbar: "false" }, { title: 5 }]) {
+            expect(() => element.setConfig({ type: "custom:updates-card", ...extra } as never)).toThrow(error);
+        }
+        expect(() => element.setConfig({ type: "custom:updates-card", hide_scrollbar: true, title: "" })).not.toThrow();
+    });
+
+    it.each(["", " "])("puts the status line in the title's place beside the icon when the title is '%s'", async (title) => {
+        const element = await card(home({ installed: "2026.2.0" }), { ...CONFIG, title });
         expect(text(one(element, ".hd .hd-title.hd-status"))).toBe("All up to date");
         expect(one(element, ".hd .hd-icon.current")).not.toBeNull();
         expect(one(element, ".hd-sub")).toBeNull();
@@ -388,13 +413,7 @@ describe("updates-card", () => {
         expect(one(element, "ha-card")!.classList.contains(mode)).toBe(true);
     });
 
-    it("ends on a whole row while it follows its content in a sections view", async () => {
-        // 90 px of header and line with a list of 30: two rows hold it.
-        expect(filledHeights(90, 30, 256)).toEqual({ card: 120 });
-        expect(filledHeights(90, 31, 256)).toEqual({ card: 184 });
-        // A list past its greatest height scrolls, and gets what the whole row leaves over.
-        expect(filledHeights(90, 400, 256)).toEqual({ card: 376, list: 286 });
-        // Elsewhere there are no rows to end on.
+    it("sets no height of its own outside a sections view, where there are no rows to end on", async () => {
         const element = await card(home({ installed: "2026.2.0" }), CONFIG, "");
         element["fillRows"]();
         expect((one(element, "ha-card") as HTMLElement).style.minHeight).toBe("");

@@ -1,6 +1,7 @@
 /**
  * The card's visual editor: the title, the groups each opening its own settings under it, the action that updates
- * everything, whether the groups show while nothing waits, and the list's greatest height. The card's height in rows, for a view with no layout tab, and hiding the scrollbar are set in YAML only.
+ * everything, what the card shows while nothing waits, and the list's greatest height. The card's height in rows or pixels, for a view with
+ * no layout tab, and hiding the scrollbar are set in YAML only.
  *
  * A group is either filters or a list of entities, chosen when it is added and only shown after that. A listed entity opens to
  * its name and the attributes its kind of row reads.
@@ -13,6 +14,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import type { EntityConfig, GroupConfig, UpdatesCardConfig } from "./types";
+import { WHEN_QUIET } from "./types";
 import { ATTRIBUTES_BY_KIND, kindOf, normalizeConfig, updateIntegrations } from "./updates";
 
 interface SchemaEntry {
@@ -117,7 +119,16 @@ export class UpdatesCardEditor extends LitElement {
         ${this.form(
             [
                 { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-                { name: "hide_quiet_groups", selector: { boolean: {} } },
+                {
+                    name: "when_quiet",
+                    required: true,
+                    selector: {
+                        select: {
+                            mode: "dropdown",
+                            options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) })),
+                        },
+                    },
+                },
                 // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
                 ...(heightStyle(this.config, "grid")
                     ? []
@@ -125,7 +136,7 @@ export class UpdatesCardEditor extends LitElement {
             ],
             {
                 ...this.config,
-                hide_quiet_groups: this.config.hide_quiet_groups === true,
+                when_quiet: this.config.when_quiet ?? WHEN_QUIET[0],
                 list_rows: this.config.list_rows ?? DEFAULT_LIST_ROWS,
             },
             (value) => this.setTop(value),
@@ -418,7 +429,7 @@ export class UpdatesCardEditor extends LitElement {
             if (empty(config[key])) delete config[key];
         }
         // The defaults are left out of the YAML.
-        if (config.hide_quiet_groups !== true) delete config.hide_quiet_groups;
+        if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
         if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
         this.config = config;
         // A typed change goes once typing pauses, a click at once, along with anything typed before it.

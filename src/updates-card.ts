@@ -32,6 +32,7 @@ import {
     validRows,
     wholeRows,
 } from "./list-size";
+import { WHEN_QUIET } from "./types";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
 import { bunchesOf, groupsOf, normalizeConfig, scriptOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
@@ -184,7 +185,12 @@ export class UpdatesCard extends LitElement {
             !config ||
             (config.groups !== undefined && !Array.isArray(config.groups)) ||
             (config.names !== undefined && !Array.isArray(config.names)) ||
-            (config.groups ?? []).some((group) => group?.entities != null && !Array.isArray(group.entities))
+            (config.groups ?? []).some(
+                (group) => group === null || typeof group !== "object" || (group.entities != null && !Array.isArray(group.entities)),
+            ) ||
+            // A quoted "false" would otherwise count as set, and a number as a title would fail later.
+            (config.hide_scrollbar != null && typeof config.hide_scrollbar !== "boolean") ||
+            (config.title != null && typeof config.title !== "string")
         ) {
             throw new Error(translate(browserLanguage(), "common.invalid_configuration"));
         }
@@ -201,6 +207,9 @@ export class UpdatesCard extends LitElement {
         if (!validListRows(config)) {
             throw new Error(translate(browserLanguage(), "common.invalid_list_rows"));
         }
+        if (config.when_quiet != null && !WHEN_QUIET.includes(config.when_quiet)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_when_quiet"));
+        }
         this.config = normalizeConfig(config);
     }
 
@@ -214,9 +223,9 @@ export class UpdatesCard extends LitElement {
         return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
 
-    /** Whether the title is set empty, so the status line takes its place in the header. */
+    /** Whether the title is set empty or to spaces, the one way to have none in the editor, so the status line takes its place. */
     private untitled(): boolean {
-        return this.config?.title === "";
+        return this.config?.title?.trim() === "";
     }
 
     /** The header: the icon and the title, or without a title the status line in its place, and the line under it. */
@@ -675,9 +684,10 @@ export class UpdatesCard extends LitElement {
     }
 
     /**
-     * While nothing waits: the header with a check, or with a sign while a device is out of reach, and a row for each
-     * group, which opens to its rows. Without the groups' rows, one line of those up to date opens to them all. With no
-     * rows at all, as when the groups hold only problem sensors that are off, there is only the header.
+     * While nothing waits: the header with a check, or with a sign while a device is out of reach, and as `when_quiet`
+     * says a row for each group, which opens to its rows, or one line of those up to date that opens to them all, with
+     * tiles of what there is over it or without. With no rows at all, as when the groups hold only problem sensors that
+     * are off, there is only the header.
      */
     private folded(title: string, current: number, unreachable: number): TemplateResult {
         const status = unreachable > 0 ? this.text("common.current_unreachable", { n: unreachable }) : this.text("common.all_current");
@@ -687,7 +697,8 @@ export class UpdatesCard extends LitElement {
         if (current + unreachable === 0) {
             return card(nothing);
         }
-        if (!this.config!.hide_quiet_groups) {
+        const mode = this.config!.when_quiet ?? WHEN_QUIET[0];
+        if (mode === "groups") {
             return card(
                 html`<div class="list look-scroll">
                     <div class="cols">${this.quietGroups().map((group) => this.quietRow(group))}</div>
@@ -697,7 +708,8 @@ export class UpdatesCard extends LitElement {
         const count =
             current > 0 ? this.text("common.current_count", { n: current }) : this.text("common.unreachable_count", { n: unreachable });
         return card(
-            html`<div class="switch quiet">
+            html`${mode === "tiles" ? this.tiles() : nothing}
+                <div class="switch quiet">
                     <span class="switch-text" title=${count}>${count}</span>
                     <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
                         ${this.text(this.open ? "common.hide" : "common.show")}
@@ -707,6 +719,31 @@ export class UpdatesCard extends LitElement {
                     ${this.fold(this.open, html`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
                 </div>`,
         );
+    }
+
+    /**
+     * What there is, while nothing waits: the devices, the groups, how many are out of reach, and the version every
+     * device that updates is on, when they all run the same software on the same one.
+     */
+    private tiles(): TemplateResult {
+        const rows = [...new Map(this.groupList.flatMap((group) => group.rows).map((row) => [row.entity_id, row] as const)).values()];
+        const groups = this.groupList.filter((group) => group.rows.length > 0).length;
+        const away = rows.filter((row) => row.unreachable).length;
+        const updating = rows.filter((row) => row.kind === "update" && !row.unreachable);
+        const shared =
+            updating.length > 1 &&
+            updating.every((row) => row.softwareKey === updating[0].softwareKey && row.installed === updating[0].installed)
+                ? updating[0]
+                : undefined;
+        const tile = (value: string | number, name: string, warns = false) =>
+            html`<div class="tile ${warns ? "warns" : ""}">
+                <div class="tile-name" title=${name}>${name}</div>
+                <div class="tile-value" title=${value}>${value}</div>
+            </div>`;
+        return html`<div class="tiles">
+            ${tile(rows.length, this.text("tile.devices"))} ${tile(groups, this.text("tile.groups"))}
+            ${tile(away, this.text("tile.unreachable"), away > 0)} ${shared?.installed ? tile(shared.installed, shared.software) : nothing}
+        </div>`;
     }
 
     /** The groups with rows, those with a name first. The ones without share one row, where a device two of them hold counts once. */
@@ -1391,7 +1428,7 @@ export class UpdatesCard extends LitElement {
                     display: flex;
                     align-items: center;
                     gap: 8px;
-                    padding: 6px 0;
+                    padding: 6px 0 7px;
                     font-size: 14px;
                     line-height: 18px;
                     font-weight: 600;
@@ -1416,8 +1453,13 @@ export class UpdatesCard extends LitElement {
                 }
 
                 /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. A lit row keeps at least 4 px off its every side. */
+                .panel :is(.errline, .noteline) {
+                    margin-right: -4px;
+                }
+
+                /* The paddings leave a lit row 4 px from the panel's bottom edge, and the name as much room under it as above. */
                 .panel {
-                    padding: 4px calc(var(--uc-tint) + 4px);
+                    padding: 4px calc(var(--uc-tint) + 4px) 2px;
                     border-radius: 10px;
                     background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
                 }
@@ -1462,15 +1504,18 @@ export class UpdatesCard extends LitElement {
                     width: calc(100% + 2 * var(--uc-tint));
                     box-sizing: border-box;
                     margin: 0 calc(-1 * var(--uc-tint));
-                    padding: 3px var(--uc-tint);
+                    /* A pixel more above than under, as the lit area is: what the row holds is in the lit area's middle. */
+                    padding: 3px var(--uc-tint) 2px;
                     border-radius: 8px;
                     min-height: 40px;
                     cursor: pointer;
                 }
 
                 /*
-                 * What lights on hover is drawn inside the row: 2 px short of each end, so it stays off the scrollbar,
-                 * and 2 px off the rule above the row and the one under it.
+                 * What lights on hover is drawn inside the row. It reaches 4 px past the row's text at its start, and at
+                 * its end stops 2 px short of the row, so it stays off the scrollbar. It is 2 px off the rule above the
+                 * row and the one under it. In a panel, which is clear of the scrollbar already, it reaches as far at
+                 * its end as at its start.
                  */
                 .row {
                     position: relative;
@@ -1481,9 +1526,13 @@ export class UpdatesCard extends LitElement {
                 .row::after {
                     content: "";
                     position: absolute;
-                    inset: 3px 2px 2px;
+                    inset: 3px 2px 2px calc(var(--uc-tint) - 4px);
                     z-index: -1;
                     border-radius: 8px;
+                }
+
+                .panel .row::after {
+                    right: calc(var(--uc-tint) - 4px);
                 }
 
                 .sum {
@@ -1617,7 +1666,9 @@ export class UpdatesCard extends LitElement {
                     white-space: nowrap;
                 }
 
+                /* Out by 2 px, which leaves its 28 px hover disc 4 px from the lit row's end, as the text is from its start. */
                 .install {
+                    margin-right: calc(-1 * var(--uc-out, 2px));
                     width: 32px;
                     height: 32px;
                     border-radius: 50%;
@@ -1625,6 +1676,11 @@ export class UpdatesCard extends LitElement {
                     display: grid;
                     place-items: center;
                     --mdc-icon-size: 20px;
+                }
+
+                /* A narrow card's row outside a panel is lit only 2 px past its end, so there the button stays put. */
+                ha-card.narrow :is(.row, .sum):not(.panel *) {
+                    --uc-out: 0px;
                 }
 
                 .install:disabled {
@@ -1674,14 +1730,9 @@ export class UpdatesCard extends LitElement {
                     }
                 }
 
-                /* As the last thing a panel shows, a notice is as far from its end as from its sides. */
-                .panel > .grp-body:is(:last-child, :has(+ .fold:not(.open):last-child)) > :is(.errline, .noteline):last-child {
-                    margin-bottom: 0;
-                }
-
                 /* A notice belongs to the row above it: it keeps off that row's hover and is as wide as it. */
                 .errline {
-                    margin: 4px calc(-1 * var(--uc-tint)) 8px;
+                    margin: 2px calc(2px - var(--uc-tint)) 2px -4px;
                     padding: 6px 9px;
                     border-radius: 8px;
                     font-size: 12px;
@@ -1720,7 +1771,7 @@ export class UpdatesCard extends LitElement {
                 }
 
                 .noteline {
-                    margin: 4px calc(-1 * var(--uc-tint)) 8px;
+                    margin: 2px calc(2px - var(--uc-tint)) 2px -4px;
                     padding: 6px 9px;
                     border-radius: 8px;
                     font-size: 12px;
@@ -1789,6 +1840,44 @@ export class UpdatesCard extends LitElement {
                     color: var(--secondary-text-color);
                 }
 
+                /* Tiles as in the look rules: two to a row, each a name over its value. */
+                .tiles {
+                    flex: none;
+                    display: grid;
+                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                    gap: 8px;
+                    margin-top: 10px;
+                }
+
+                .tile {
+                    min-width: 0;
+                    padding: 8px 10px;
+                    border-radius: 12px;
+                    background: color-mix(in srgb, var(--secondary-text-color) 6%, transparent);
+                }
+
+                .tile-name,
+                .tile-value {
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+
+                .tile-name {
+                    font-size: 12px;
+                    line-height: 16px;
+                    color: var(--secondary-text-color);
+                }
+
+                .tile-value {
+                    font-size: 24px;
+                    line-height: 30px;
+                }
+
+                .tile.warns .tile-value {
+                    color: var(--warning-color, #ffa600);
+                }
+
                 /* While nothing waits and the groups have no rows of their own, the line of those up to date is above the list. */
                 .switch.quiet {
                     margin-top: 10px;
@@ -1844,13 +1933,13 @@ export class UpdatesCard extends LitElement {
                 }
 
                 /*
-                 * With install buttons in the list, shut bunches' too, the rows without one keep its 32 px and the gap free,
-                 * so every version ends at the same line. A pill is as wide as its text, so its row keeps none.
+                 * With install buttons in the list, the rows without one keep its 32 px and the gap free,
+                 * so every version ends at the same line, less what the button stands out by. A pill is as wide as its text, so its
+                 * row keeps none.
                  */
                 .beside:has(.list .install) .row:not(.sib, :has(> .end)),
-                .beside:has(.list .install) .sum:not(:has(> .end)),
                 .beside:has(.list .install) .row.sib:has(> .end > .ver) {
-                    padding-right: calc(var(--uc-tint) + 42px);
+                    padding-right: calc(var(--uc-tint) + 42px - var(--uc-out, 2px));
                 }
 
                 /* Measuring: each name at its longest word, never broken inside one, beside its whole version. */
@@ -1880,7 +1969,12 @@ export class UpdatesCard extends LitElement {
                     /* A click of its own on a row that is lit already, so its disc is a tint on the row's. */
                     .install:not(:disabled):hover {
                         color: var(--primary-text-color);
-                        background: color-mix(in srgb, var(--secondary-text-color) 24%, transparent);
+                        /* 28 px inside the button's 32, which keeps the disc off the lit row's edges. */
+                        background: radial-gradient(
+                            closest-side,
+                            color-mix(in srgb, var(--secondary-text-color) 24%, transparent) calc(100% - 2.5px),
+                            transparent calc(100% - 2px)
+                        );
                     }
 
                     .action.ghost:not(:disabled):hover {
