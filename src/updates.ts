@@ -49,11 +49,12 @@ function areaOf(hass: HomeAssistant, entityId: string): string | undefined {
     return (entry?.device_id && hass.devices?.[entry.device_id]?.area_id) || undefined;
 }
 
-/** A group's listed entities as objects, those with no entity picked yet left out. */
+/** A group's listed entities as objects, those with no entity picked yet and an entity's later copies left out. */
 function listed(source: SourceConfig): EntityConfig[] {
+    const seen = new Set<string>();
     return (source.entities ?? [])
         .map((item) => (typeof item === "string" ? { entity: item } : item))
-        .filter((item): item is EntityConfig => !!item?.entity);
+        .filter((item): item is EntityConfig => !!item?.entity && !seen.has(item.entity) && !!seen.add(item.entity));
 }
 
 /** The entities one group of a normalized configuration holds, in no particular order. */

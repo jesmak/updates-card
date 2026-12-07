@@ -106,6 +106,32 @@ describe("the group list", () => {
     });
 });
 
+describe("the settings outside the groups", () => {
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    it("leaves the defaults out and keeps an empty title and what is set in YAML only", async () => {
+        const element = new UpdatesCardEditor();
+        element.hass = fakeHass([]);
+        const yaml = { type: "custom:updates-card", title: "", rows: 6, hide_scrollbar: true };
+        element.setConfig({ ...yaml, when_quiet: "line", list_rows: 3 });
+        const sent: UpdatesCardConfig[] = [];
+        element.addEventListener("config-changed", (event) =>
+            sent.push((event as CustomEvent<{ config: UpdatesCardConfig }>).detail.config),
+        );
+        document.body.append(element);
+        await element.updateComplete;
+        const forms = element.shadowRoot!.querySelectorAll("ha-form");
+        const value = { ...yaml, when_quiet: "tiles", list_rows: 3 };
+        forms[forms.length - 1].dispatchEvent(new CustomEvent("value-changed", { detail: { value } }));
+        forms[forms.length - 1].dispatchEvent(
+            new CustomEvent("value-changed", { detail: { value: { ...value, when_quiet: "groups", list_rows: 4 } } }),
+        );
+        expect(sent).toEqual([{ ...yaml, when_quiet: "tiles", list_rows: 3 }, yaml]);
+    });
+});
+
 describe("sending", () => {
     afterEach(() => {
         vi.useRealTimers();

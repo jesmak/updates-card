@@ -31,6 +31,19 @@ describe("languages", () => {
         expect(keys(language(code)).sort()).toEqual(keys(language("en")).sort());
     });
 
+    it("have every key the code names", () => {
+        const english = keys(language("en"));
+        const source = join(process.cwd(), "src");
+        const named = readdirSync(source)
+            .filter((file) => file.endsWith(".ts"))
+            .flatMap((file) => [...readFileSync(join(source, file), "utf8").matchAll(/"((?:common|editor|status|tile)\.[a-z_0-9]+)"/g)])
+            .map((match) => match[1]);
+        expect(named.length).toBeGreaterThan(20);
+        // A count's key is named without its plural ending.
+        const missing = [...new Set(named)].filter((key) => !english.includes(key) && !english.includes(`${key}_other`));
+        expect(missing).toEqual([]);
+    });
+
     it("fall back to English for a language the card lacks, and to the key for a text nobody has", () => {
         expect(translate("fi", "common.name")).toBe("Päivityskortti");
         expect(translate("xx", "common.name")).toBe(translate("en", "common.name"));

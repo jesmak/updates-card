@@ -43,9 +43,14 @@ describe("groupEntities", () => {
             ["update.mushroom"],
         ],
         [
-            "exclude in either mode",
+            "excluding entities from what the filters match",
             { integration: "esphome", exclude: ["update.kitchen_plug"] },
             ["update.cabin_plug", "update.garage_sensor", "update.own_area"],
+        ],
+        [
+            "an entity listed twice, once",
+            { entities: ["update.mushroom", { entity: "update.mushroom", name: "Again" }] },
+            ["update.mushroom"],
         ],
     ])("%s", (_name, group, expected) => {
         expect(ids(group)).toEqual(expected);

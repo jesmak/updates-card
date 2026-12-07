@@ -8,6 +8,7 @@
         "invalid_rows": "Virheellinen rows. Sen on oltava kokonaisluku, vähintään {min}.",
         "invalid_height": "Virheellinen height. Sen on oltava luku pikseleinä, vähintään {min}.",
         "invalid_list_rows": "Virheellinen list_rows. Sen on oltava kokonaisluku, vähintään 1.",
+        "invalid_when_quiet": "Virheellinen when_quiet. Sen on oltava groups, tiles tai line.",
         "no_entities": "Päivitysentiteettejä ei löytynyt",
         "all_current": "Kaikki ajan tasalla",
         "current_unreachable": "Ajan tasalla · {n} ei tavoitettavissa",
@@ -28,6 +29,11 @@
         "progress": "{done}/{n} valmiina",
         "failed": "{name} ei päivittynyt",
         "not_installed": "Päivitys päättyi, mutta versio on yhä {version}"
+    },
+    "tile": {
+        "devices": "Laitteita",
+        "groups": "Ryhmiä",
+        "unreachable": "Ei tavoitettavissa"
     },
     "status": {
         "running": "Päivitetään",
@@ -92,7 +98,9 @@
         "install_action_helper": "Mitä Päivitä kaikki -painike tekee, esimerkiksi skripti, joka päivittää laitteet yksi kerrallaan. Jos jätät asetuksen tyhjäksi, Päivitä kaikki -painiketta ei näytetä.",
         "list_rows": "Listan suurin korkeus riveinä",
         "list_rows_helper": "Riveillä tarkoitetaan osiot-näkymän rivikäsitettä. Tarkoitettu käytettäväksi, kun kortin korkeus säätyy automaattisesti. Tällä asetuksella voit rajoittaa kortin enimmäiskorkeutta.",
-        "hide_quiet_groups": "Piilota ryhmät, kun mikään ei odota",
-        "hide_quiet_groups_helper": "Kortti kutistuu otsikkoon ja yhteen tilatietoriviin. Ilman tätä asetusta kaikki ryhmät listataan, vaikka niillä ei olisi päivityksiä."
+        "when_quiet": "Kun mikään ei odota",
+        "when_quiet_groups": "Rivi jokaiselle ryhmälle",
+        "when_quiet_tiles": "Laatat siitä, mitä on",
+        "when_quiet_line": "Yksi rivi"
     }
 }
