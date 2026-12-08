@@ -775,7 +775,7 @@ export class UpdatesCard extends LitElement {
             return { main: this.text("common.update_all_running"), parts: progress };
         }
         const waiting: LinePart[] =
-            pending > 0 ? [{ long: this.text("common.pending_count", { n: pending }), icon: "mdi:arrow-up", short: pending }] : [];
+            pending > 0 ? [{ long: this.text("line.pending", { n: pending }), icon: "mdi:arrow-up", short: pending }] : [];
         const attention: LinePart[] =
             problems > 0
                 ? [{ long: this.text("common.attention_count", { n: problems }), icon: "mdi:alert-outline", short: problems }]

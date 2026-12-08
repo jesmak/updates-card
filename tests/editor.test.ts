@@ -132,6 +132,36 @@ describe("the settings outside the groups", () => {
     });
 });
 
+describe("the layout and read only", () => {
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    it("leaves out the title, when_quiet and list_rows for the line, and their defaults out of the YAML", async () => {
+        const element = new UpdatesCardEditor();
+        element.hass = fakeHass([]);
+        element.setConfig({ type: "custom:updates-card", layout: "line", read_only: true });
+        const sent: UpdatesCardConfig[] = [];
+        element.addEventListener("config-changed", (event) =>
+            sent.push((event as CustomEvent<{ config: UpdatesCardConfig }>).detail.config),
+        );
+        document.body.append(element);
+        await element.updateComplete;
+        const forms = [...element.shadowRoot!.querySelectorAll("ha-form")] as unknown as (HTMLElement & { schema: { name: string }[] })[];
+        const fields = forms.flatMap((form) => form.schema.map((entry) => entry.name));
+        expect(fields).toEqual(expect.arrayContaining(["layout", "install_action", "read_only"]));
+        expect(fields.filter((name) => ["title", "when_quiet", "list_rows"].includes(name))).toEqual([]);
+
+        const last = forms[forms.length - 1];
+        last.dispatchEvent(
+            new CustomEvent("value-changed", { detail: { value: { type: "custom:updates-card", layout: "line", read_only: false } } }),
+        );
+        forms[0].dispatchEvent(new CustomEvent("value-changed", { detail: { value: { layout: "full" } } }));
+        expect(sent[0]).toEqual({ type: "custom:updates-card", layout: "line" });
+        expect(sent[1].layout).toBeUndefined();
+    });
+});
+
 describe("sending", () => {
     afterEach(() => {
         vi.useRealTimers();

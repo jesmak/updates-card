@@ -551,3 +551,36 @@ describe("a done row with an update waiting", () => {
         expect(text(one(element, ".hd-sub"))).toBe(line);
     });
 });
+
+describe("the line", () => {
+    async function line(hass: HomeAssistant): Promise<UpdatesCard> {
+        const element = document.createElement("updates-card");
+        element.setConfig({ ...CONFIG, layout: "line" });
+        element.hass = hass;
+        document.body.append(element);
+        await element.updateComplete;
+        return element;
+    }
+    const said = (element: UpdatesCard) => [
+        text(one(element, ".look-line-main")),
+        text(one(element, ".look-rest-long")),
+        text(one(element, ".action")),
+    ];
+
+    it("says what the run is updating and how far it has got, with Stop", async () => {
+        const element = await line(hassOf({ Alpha: { in_progress: true } }, "on"));
+        expect(said(element)).toEqual(["Updating Alpha", "0/3 done", "Stop"]);
+    });
+
+    it("says that an update failed, with what still waits", async () => {
+        const hass = hassOf({});
+        hass.callService = () => Promise.reject(new Error("Device busy"));
+        const element = await card(hass);
+        await press(element, "Alpha");
+        await wait(element, 0);
+        element.setConfig({ ...CONFIG, layout: "line" });
+        await element.updateComplete;
+        expect(said(element)).toEqual(["Alpha wasn't updated", "3 waiting", "Update all"]);
+        expect(one(element, ".hd-icon.failed")).not.toBeNull();
+    });
+});

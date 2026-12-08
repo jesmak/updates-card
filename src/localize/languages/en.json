@@ -54,7 +54,7 @@
         "layout_full": "Full",
         "layout_line": "Line",
         "read_only": "Read only",
-        "read_only_helper": "The card gets nothing to tap. Meant for a static dashboard, such as a kiosk screen without touch.",
+        "read_only_helper": "The card gets no buttons. Meant for a static dashboard, such as a kiosk screen without touch.",
         "title": "Title",
         "kind_filter": "Automatic",
         "kind_filter_helper": "Updates by integration and area. New entities appear on the card by themselves.",

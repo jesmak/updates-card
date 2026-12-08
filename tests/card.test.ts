@@ -717,9 +717,13 @@ describe("the line layout", () => {
 
 describe("read_only", () => {
     it("hides Update all and each row's update button, and says the same", async () => {
+        // One device on a version of its own is a row of its own, with its button showing.
+        const lone = home(WAITING, WAITING, { 0: { latest: "2026.3.0" } });
+        expect(one(await card(lone, CONFIG), ".install")).not.toBeNull();
+        expect(one(await card(home(WAITING), CONFIG), ".action")).not.toBeNull();
+        expect(one(await card(lone, { ...CONFIG, read_only: true }), ".install")).toBeNull();
         const element = await card(home(WAITING), { ...CONFIG, read_only: true });
         expect(one(element, ".action")).toBeNull();
-        expect(one(element, ".install")).toBeNull();
         expect(text(one(element, ".hd-sub"))).toBe(translate("en", "common.pending_count").replace("{n}", "7"));
     });
 
@@ -727,6 +731,12 @@ describe("read_only", () => {
         const quiet = home({ installed: "2026.2.0" });
         expect(one(await card(quiet, { ...CONFIG, when_quiet: "tiles" }), ".show")).not.toBeNull();
         expect(one(await card(quiet, { ...CONFIG, when_quiet: "tiles", read_only: true }), ".show")).toBeNull();
+    });
+
+    it("hides Stop while the script runs", async () => {
+        const hass = home(WAITING);
+        hass.states["script.update_devices"] = { entity_id: "script.update_devices", state: "on", last_changed: "", attributes: {} };
+        expect(one(await card(hass, { ...CONFIG, read_only: true }), ".action")).toBeNull();
     });
 
     it("hides the line's button too", async () => {
