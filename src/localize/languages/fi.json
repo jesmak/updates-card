@@ -9,6 +9,8 @@
         "invalid_height": "Virheellinen height. Sen on oltava luku pikseleinä, vähintään {min}.",
         "invalid_list_rows": "Virheellinen list_rows. Sen on oltava kokonaisluku, vähintään 1.",
         "invalid_when_quiet": "Virheellinen when_quiet. Sen on oltava groups, tiles tai line.",
+        "invalid_layout": "Virheellinen layout. Sen on oltava full tai line.",
+        "invalid_read_only": "Virheellinen read_only. Sen on oltava true tai false.",
         "no_entities": "Päivitysentiteettejä ei löytynyt",
         "all_current": "Kaikki ajan tasalla",
         "current_unreachable": "Ajan tasalla · {n} ei tavoitettavissa",
@@ -41,7 +43,18 @@
         "failed": "Epäonnistui",
         "unreachable": "Ei tavoitettavissa"
     },
+    "line": {
+        "pending": "{n} odottaa",
+        "devices_one": "{n} laite",
+        "devices_other": "{n} laitetta"
+    },
     "editor": {
+        "layout": "Asettelu",
+        "layout_helper": "Täysi näyttää kaiken. Rivi on yksi ainoa rivi, jossa on kortin tila ja sen painike.",
+        "layout_full": "Täysi",
+        "layout_line": "Rivi",
+        "read_only": "Vain luku",
+        "read_only_helper": "Kortille ei lisätä napautettavia elementtejä. Tarkoitettu staattiselle kojelaudalle, esim. kioskinäytölle joka ei tue kosketusta.",
         "title": "Otsikko",
         "kind_filter": "Automaattinen",
         "kind_filter_helper": "Päivitykset integraation ja alueen mukaan. Uudet entiteetit ilmestyvät kortille automaattisesti.",
