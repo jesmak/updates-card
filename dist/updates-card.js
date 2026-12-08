@@ -2902,7 +2902,11 @@ var UpdatesCard = class extends i4 {
         </div>`;
   }
   versions(from, to, old = false) {
-    return b2`<span class="ver ${old ? "old" : ""}">${from ? `${from} \u2192 ` : "\u2192 "}<span class="new">${to}</span></span>`;
+    return b2`<span class="ver ${old ? "old" : ""}"
+            >${from ? b2`<span class="old"
+                          >${from} <span class="arrow"><ha-icon icon="mdi:arrow-right"></ha-icon>→</span></span
+                      > ` : b2`<span class="arrow"><ha-icon icon="mdi:arrow-right"></ha-icon>→</span>&nbsp;`}<span class="new">${to}</span></span
+        >`;
   }
   pill(status) {
     return b2`<span class="pill ${status}">
@@ -3418,6 +3422,37 @@ var UpdatesCard = class extends i4 {
                 .ver .new {
                     color: var(--primary-color);
                     font-weight: 500;
+                }
+
+                /*
+                 * The old version with its arrow and the new one each break inside only when wider than the line, so a version
+                 * that doesn't fit on one line has the new one whole on a line of its own.
+                 */
+                .ver .old,
+                .ver .new {
+                    display: inline-block;
+                    max-width: 100%;
+                }
+
+                /*
+                 * The monospace font's arrow is a small dash low on the line, so an icon centred on the digits is drawn in its
+                 * place. The arrow stays as text, for reading aloud and copying. Clipped, the box's baseline is its bottom
+                 * edge, which puts the icon's middle on the digits' middle. The box is as wide as the arrow's own 9.3 px, so the
+                 * line is hardly longer than with the font's arrow.
+                 */
+                .ver .arrow {
+                    display: inline-block;
+                    overflow: hidden;
+                    width: 10px;
+                    height: 14px;
+                    vertical-align: -2.5px;
+                    font-size: 0;
+                    --mdc-icon-size: 14px;
+                }
+
+                .ver .arrow ha-icon {
+                    display: block;
+                    margin-left: -2px;
                 }
 
                 .end {
