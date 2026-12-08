@@ -663,6 +663,30 @@
                 ],
                 "list_rows": 6
             }
+        },
+        {
+            "name": "line",
+            "width": 400,
+            "card": {
+                "type": "custom:updates-card",
+                "groups": [
+                    {
+                        "name": "House",
+                        "integration": "esphome",
+                        "exclude_areas": ["garden"]
+                    },
+                    {
+                        "name": "Garden",
+                        "integration": "esphome",
+                        "areas": ["garden"]
+                    }
+                ],
+                "install_action": {
+                    "action": "perform-action",
+                    "perform_action": "script.update_devices"
+                },
+                "layout": "line"
+            }
         }
     ]
 }

@@ -49,13 +49,15 @@ a problem sensor that says something needs attention.
 
 Every option can be set in the card's visual editor, except the three [set in YAML only](#options-set-in-yaml-only).
 
-| Name             | Type   | Description                                                                                                                                                                                                                     | Default                            |
-| ---------------- | ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `title`          | string | The card's title. Set to a space, or empty (`""`) in YAML, the card has none, and its status line takes the title's place beside the icon. Cleared in the editor, it is the default again                                       | "Updates" in the viewer's language |
-| `groups`         | list   | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                    |
-| `install_action` | action | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                    |
-| `when_quiet`     | string | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                           |
-| `list_rows`      | number | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                |
+| Name             | Type    | Description                                                                                                                                                                                                                     | Default                            |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
+| `layout`         | string  | `full`, or `line` for a single row ([Line](#line))                                                                                                                                                                              | `full`                             |
+| `read_only`      | boolean | No buttons, for a dashboard nobody touches, such as a kiosk. A row still opens its entity's dialog                                                                                                                              | `false`                            |
+| `title`          | string  | The card's title. Set to a space, or empty (`""`) in YAML, the card has none, and its status line takes the title's place beside the icon. Cleared in the editor, it is the default again                                       | "Updates" in the viewer's language |
+| `groups`         | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                    |
+| `install_action` | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                    |
+| `when_quiet`     | string  | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                           |
+| `list_rows`      | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                |
 
 ### Options set in YAML only
 
@@ -165,6 +167,21 @@ over all of these.
 
 **A device that isn't there.** The card lists update entities, and Home Assistant creates a new ESPHome device's update
 entity disabled. Such a device shows once its update entity is enabled in the device's settings.
+
+## Line
+
+<p>
+<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/line-light.png#gh-light-mode-only" width="410" alt="The line layout, one row saying 7 waiting, with the device out of reach as an icon and its count and the Update all button at its end">
+<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/line-dark.png#gh-dark-mode-only" width="410" alt="The line layout, one row saying 7 waiting, with the device out of reach as an icon and its count and the Update all button at its end">
+</p>
+
+`layout: line` is always one row of a sections view, six columns wide at least, with no title. It says the card's
+status in words in the colour of its state, with the rest at its end. While all is up to date that is how many devices
+there are and the version they share, and otherwise what is out of reach, the version the waiting ones all go to or
+how far a run is. Where
+the words don't fit, the rest becomes icons with their counts, and on the narrowest card it is left out. The header's
+button is at the end, Update all or Stop, as on the full card, and only its icon when its text would cut the status
+short. `when_quiet` and `list_rows` are not read, and the editor leaves them out.
 
 ## Sizes
 

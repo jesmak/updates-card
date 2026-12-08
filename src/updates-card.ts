@@ -18,7 +18,8 @@ import { ScrollFade, fadeStyles } from "./fade";
 import "./editor";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
-import { lookHeader, lookScroll, markBar, revealIn } from "./look";
+import { lineRest, lookHeader, lookLine, lookScroll, markBar, measureLine, revealIn } from "./look";
+import type { LineFit, LinePart } from "./look";
 import {
     cardSize,
     filledHeights,
@@ -32,7 +33,7 @@ import {
     validRows,
     wholeRows,
 } from "./list-size";
-import { WHEN_QUIET } from "./types";
+import { LAYOUTS, WHEN_QUIET } from "./types";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
 import { bunchesOf, groupsOf, normalizeConfig, scriptOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
@@ -147,6 +148,8 @@ export class UpdatesCard extends LitElement {
     /** Whether the card is under NARROW_PX wide, as measured. */
     @state() private narrow = false;
 
+    /** How the line fits its width, as `measureLine()` measured it. */
+    @state() private lineFit: LineFit = { rest: "words", label: true };
     /** Whether the header's button is only its icon, as its text would cut the title short. */
     @state() private tight = false;
     private slideTimer?: number;
@@ -210,15 +213,27 @@ export class UpdatesCard extends LitElement {
         if (config.when_quiet != null && !WHEN_QUIET.includes(config.when_quiet)) {
             throw new Error(translate(browserLanguage(), "common.invalid_when_quiet"));
         }
+        if (config.layout != null && !LAYOUTS.includes(config.layout)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_layout"));
+        }
+        if (config.read_only != null && typeof config.read_only !== "boolean") {
+            throw new Error(translate(browserLanguage(), "common.invalid_read_only"));
+        }
         this.config = normalizeConfig(config);
     }
 
     public getCardSize(): number {
-        return cardSize(this.config ?? {});
+        return this.config?.layout === "line" ? 2 : cardSize(this.config ?? {});
     }
 
-    /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
+    /**
+     * With no rows or height of its own the card follows its content, which the layout tab calls automatic. The line is
+     * always one row.
+     */
     public getGridOptions(): Record<string, unknown> {
+        if (this.config?.layout === "line") {
+            return { columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 };
+        }
         const rows = gridRows(this.config ?? {});
         return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...(rows === undefined ? {} : { rows }) };
     }
@@ -280,6 +295,10 @@ export class UpdatesCard extends LitElement {
             const width = this.renderRoot.querySelector<HTMLElement>("ha-card")?.offsetWidth ?? 0;
             if (width > 0 && width < NARROW_PX !== this.narrow) {
                 this.narrow = !this.narrow;
+                return;
+            }
+            if (this.config?.layout === "line") {
+                this.fitLine();
                 return;
             }
             if (!this.measureAction()) {
@@ -605,6 +624,9 @@ export class UpdatesCard extends LitElement {
         const all = new Map(this.groupList.flatMap((g) => g.rows.map((r) => [r.entity_id, r] as const)));
         // A group may hold only problem sensors that are off, which have no rows and mean all is well.
         if (this.groupList.every((g) => g.entities.length === 0)) {
+            if (this.config.layout === "line") {
+                return this.renderLine(undefined, nothing, { main: this.text("common.no_entities"), parts: [] });
+            }
             return html`<ha-card style=${this.cardStyle()}>
                 <div class="look-header hd"><div class="look-title hd-title" title=${title}>${title}</div></div>
                 <div class="message">${this.text("common.no_entities")}</div>
@@ -617,17 +639,20 @@ export class UpdatesCard extends LitElement {
         );
         const unreachable = [...all.values()].filter((r) => r.unreachable && !this.installs.has(r.entity_id));
 
+        const line = this.config.layout === "line";
         if (active.length === 0) {
-            return this.folded(title, current.length, unreachable.length);
+            return line ? this.quietLine(current.length, unreachable.length) : this.folded(title, current.length, unreachable.length);
         }
 
         const script = scriptOf(this.config.install_action);
         const runs = [...this.installs.values()].filter((i) => i.by === "run");
         const busy = active.some((s) => s.status === "running");
         let action: TemplateResult | typeof nothing = nothing;
-        if (this.running && script) {
+        if (this.config.read_only) {
+            // No buttons, but what the card says stays the same.
+        } else if (this.running && script) {
             action = html`<button class="action ghost" @click=${() => this.stop(script)}>
-                <ha-icon icon="mdi:stop"></ha-icon><span>${this.text("common.stop")}</span>
+                <ha-icon icon="mdi:stop"></ha-icon><span class="look-line-label">${this.text("common.stop")}</span>
             </button>`;
         } else if (installAction(this.config) && active.some((s) => s.row.pending && s.row.canInstall)) {
             const label = this.text("common.update_all");
@@ -638,7 +663,7 @@ export class UpdatesCard extends LitElement {
                 ?disabled=${busy}
                 @click=${() => this.act(installAction(this.config!)!)}
             >
-                <ha-icon icon="mdi:update"></ha-icon><span>${label}</span>
+                <ha-icon icon="mdi:update"></ha-icon><span class="look-line-label">${label}</span>
             </button>`;
         }
 
@@ -654,6 +679,9 @@ export class UpdatesCard extends LitElement {
                     : active.some((s) => s.row.pending)
                       ? "problem"
                       : "current";
+        if (line) {
+            return this.renderLine(state, action, this.lineParts(active, runs, unreachable.length));
+        }
         const currentText = this.text("common.current_count", { n: current.length });
         return html`
             <ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>
@@ -666,14 +694,136 @@ export class UpdatesCard extends LitElement {
                     current.length > 0
                         ? html`<div class="switch">
                               <span class="switch-text" title=${currentText}>${currentText}</span>
-                              <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
-                                  ${this.text(this.open ? "common.hide" : "common.show")}
-                              </button>
+                              ${this.toggleButton(this.open, this.toggleAll)}
                           </div>`
                         : nothing
                 }
             </ha-card>
         `;
+    }
+
+    /**
+     * The line: the state's disc, the status in words in its colour, the rest after it, and the header's button. Without
+     * a state, as when no entity was found, it has no disc and says so quietly, as the full card does.
+     */
+    private renderLine(
+        state: HeaderState | undefined,
+        action: unknown,
+        { main, parts }: { main: string; parts: LinePart[] },
+    ): TemplateResult {
+        const classes = ["as-line", "look-line", `look-fit-${this.lineFit.rest}`, this.lineFit.label ? "" : "look-line-iconic"];
+        return html`<ha-card class=${classes.join(" ")}>
+            ${state ? this.headerIcon(state) : nothing}
+            <span class="look-line-main line-tone ${state ?? "muted"}" title=${main}>${main}</span>
+            ${lineRest(parts, this.lineFit)} ${action}
+        </ha-card>`;
+    }
+
+    /** The line while nothing waits: all up to date, or what is out of reach, with how many there are. */
+    private quietLine(current: number, unreachable: number): TemplateResult {
+        if (current + unreachable === 0) {
+            return this.renderLine("current", nothing, { main: this.text("common.all_current"), parts: [] });
+        }
+        if (unreachable > 0) {
+            return this.renderLine("unreachable", nothing, {
+                main: this.text("common.unreachable_count", { n: unreachable }),
+                parts: current > 0 ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }] : [],
+            });
+        }
+        const shared = this.sharedRow((row) => row.installed);
+        const devices = this.text(current === 1 ? "line.devices_one" : "line.devices_other", { n: current });
+        return this.renderLine("current", nothing, {
+            main: this.text("common.all_current"),
+            parts: [
+                { long: devices, icon: "mdi:devices", short: current },
+                ...(shared?.installed ? [{ long: `${shared.software} ${shared.installed}`, minor: true }] : []),
+            ],
+        });
+    }
+
+    /**
+     * What the line says while something waits, as the status line does: what is being updated and how far the run is,
+     * what failed and what still waits, or what waits, with the version they all go to and what is out of reach.
+     */
+    private lineParts(active: Shown[], runs: Install[], unreachable: number): { main: string; parts: LinePart[] } {
+        const names = (status: Status) =>
+            active
+                .filter((s) => s.status === status)
+                .map((s) => s.row.name)
+                .join(", ");
+        const pending = active.filter((s) => s.row.pending && s.row.kind !== "problem").length;
+        const problems = active.filter((s) => s.row.pending && s.row.kind === "problem").length;
+        const away: LinePart[] =
+            unreachable > 0
+                ? [
+                      {
+                          long: this.text("common.unreachable_count", { n: unreachable }),
+                          icon: "mdi:lan-disconnect",
+                          short: unreachable,
+                          tone: "warns",
+                      },
+                  ]
+                : [];
+        const progress: LinePart[] =
+            this.running && runs.length > 0
+                ? [{ long: this.text("common.progress", { done: runs.filter((i) => i.doneAt !== undefined).length, n: runs.length }) }]
+                : [];
+        if (names("running")) {
+            return { main: this.text("common.updating", { name: names("running") }), parts: progress };
+        }
+        if (this.running) {
+            return { main: this.text("common.update_all_running"), parts: progress };
+        }
+        const waiting: LinePart[] =
+            pending > 0 ? [{ long: this.text("common.pending_count", { n: pending }), icon: "mdi:arrow-up", short: pending }] : [];
+        const attention: LinePart[] =
+            problems > 0
+                ? [{ long: this.text("common.attention_count", { n: problems }), icon: "mdi:alert-outline", short: problems }]
+                : [];
+        if (names("failed")) {
+            return { main: this.text("common.failed", { name: names("failed") }), parts: [...waiting, ...attention, ...away] };
+        }
+        if (pending === 0 && problems === 0) {
+            return { main: this.text("common.all_updated"), parts: away };
+        }
+        const pendingRows = active.filter((s) => s.row.pending && s.row.kind === "update").map((s) => s.row);
+        const target =
+            pendingRows.length > 1 &&
+            pendingRows.every((r) => r.softwareKey === pendingRows[0].softwareKey && r.latest === pendingRows[0].latest)
+                ? pendingRows[0]
+                : undefined;
+        const version: LinePart[] = target?.latest ? [{ long: `${target.software} ${target.latest}`, minor: true }] : [];
+        return pending > 0
+            ? { main: this.text("line.pending", { n: pending }), parts: [...attention, ...version, ...away] }
+            : { main: attention[0].long!, parts: away };
+    }
+
+    /** The one row whose software every reachable update entity shares, at the same version as `version` reads it. */
+    private sharedRow(version: (row: Row) => string): Row | undefined {
+        const rows = [...new Map(this.groupList.flatMap((group) => group.rows).map((row) => [row.entity_id, row] as const)).values()];
+        const updating = rows.filter((row) => row.kind === "update" && !row.unreachable);
+        return updating.length > 1 &&
+            updating.every((row) => row.softwareKey === updating[0].softwareKey && version(row) === version(updating[0]))
+            ? updating[0]
+            : undefined;
+    }
+
+    /** Measures the line, as `measureLine()` says. */
+    private fitLine(): void {
+        const fit = measureLine(this.renderRoot, this.lineFit);
+        if (fit.rest !== this.lineFit.rest || fit.label !== this.lineFit.label) {
+            this.lineFit = fit;
+        }
+    }
+
+    /** A Show or Hide button for what opens under it. A read-only card has none, as nobody taps it. */
+    private toggleButton(open: boolean, toggle: () => void): TemplateResult | typeof nothing {
+        if (this.config!.read_only) {
+            return nothing;
+        }
+        return html`<button class="show" aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+            ${this.text(open ? "common.hide" : "common.show")}
+        </button>`;
     }
 
     /** The icon before the title, which tells at a glance what the status line under it says. */
@@ -711,9 +861,7 @@ export class UpdatesCard extends LitElement {
             html`${mode === "tiles" ? this.tiles() : nothing}
                 <div class="switch quiet">
                     <span class="switch-text" title=${count}>${count}</span>
-                    <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
-                        ${this.text(this.open ? "common.hide" : "common.show")}
-                    </button>
+                    ${this.toggleButton(this.open, this.toggleAll)}
                 </div>
                 <div class="list look-scroll">
                     ${this.fold(this.open, html`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
@@ -729,12 +877,7 @@ export class UpdatesCard extends LitElement {
         const rows = [...new Map(this.groupList.flatMap((group) => group.rows).map((row) => [row.entity_id, row] as const)).values()];
         const groups = this.groupList.filter((group) => group.rows.length > 0).length;
         const away = rows.filter((row) => row.unreachable).length;
-        const updating = rows.filter((row) => row.kind === "update" && !row.unreachable);
-        const shared =
-            updating.length > 1 &&
-            updating.every((row) => row.softwareKey === updating[0].softwareKey && row.installed === updating[0].installed)
-                ? updating[0]
-                : undefined;
+        const shared = this.sharedRow((row) => row.installed);
         const tile = (value: string | number, name: string, warns = false) =>
             html`<div class="tile ${warns ? "warns" : ""}">
                 <div class="tile-name" title=${name}>${name}</div>
@@ -909,7 +1052,8 @@ export class UpdatesCard extends LitElement {
         if (row.kind === "problem") {
             return this.problemRow(row);
         }
-        const offerInstall = row.canInstall && !row.unreachable && !this.running && (status === "pending" || status === "failed");
+        const offerInstall =
+            !this.config!.read_only && row.canInstall && !row.unreachable && !this.running && (status === "pending" || status === "failed");
         const label = this.text("common.install", { name: row.name });
         // Without a button or a pill there is no slot for one, whose gap would set the version apart from the other rows'.
         let end: TemplateResult | typeof nothing = nothing;
@@ -1021,9 +1165,7 @@ export class UpdatesCard extends LitElement {
             <div class="off-line">
                 <ha-icon icon="mdi:lan-disconnect"></ha-icon>
                 <span class="grow">${this.text("common.unreachable_count", { n: rows.length })}</span>
-                <button class="show" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
-                    ${this.text(isOpen ? "common.hide" : "common.show")}
-                </button>
+                ${this.toggleButton(isOpen, () => this.toggle(key))}
             </div>
             ${this.fold(
                 isOpen,
@@ -1207,6 +1349,7 @@ export class UpdatesCard extends LitElement {
     static get styles(): CSSResultGroup {
         return [
             lookHeader,
+            lookLine,
             lookScroll,
             css`
                 /* A column held to its rows: the header and the bottom line stay put and the list scrolls. */
@@ -1255,22 +1398,49 @@ export class UpdatesCard extends LitElement {
                 }
 
                 /* The disc before the title takes the colour of the card's state. Green is for nothing to do. */
-                .hd-icon {
+                .hd-icon,
+                .line-tone {
                     --look-state: var(--success-color, #43a047);
                 }
 
-                .hd-icon.pending,
-                .hd-icon.running {
+                :is(.hd-icon, .line-tone):is(.pending, .running) {
                     --look-state: var(--uc-info);
                 }
 
-                .hd-icon.unreachable,
-                .hd-icon.problem {
+                :is(.hd-icon, .line-tone):is(.unreachable, .problem) {
                     --look-state: var(--warning-color, #ffa600);
                 }
 
-                .hd-icon.failed {
+                :is(.hd-icon, .line-tone).failed {
                     --look-state: var(--error-color, #db4437);
+                }
+
+                /* The line says the card's status in the state's colour, as the disc beside it. Not named line, which
+                   when_quiet's line already is. */
+                .line-tone {
+                    color: var(--look-state);
+                }
+
+                .line-tone.muted {
+                    color: var(--secondary-text-color);
+                }
+
+                .as-line .warns {
+                    color: var(--warning-color, #ffa600);
+                }
+
+                /* On a narrow line the button is its icon, as the header's on a tight card. */
+                .look-line-iconic .action {
+                    width: 32px;
+                    height: 32px;
+                    padding: 0;
+                    border-radius: 50%;
+                    justify-content: center;
+                    --mdc-icon-size: 20px;
+                }
+
+                .look-line-iconic .action ha-icon {
+                    display: inline-flex;
                 }
 
                 /* With no title, the status line takes its place beside the icon, at its own size. */

@@ -76,6 +76,10 @@ export interface UpdatesCardConfig extends LovelaceCardConfig, SizeConfig {
     when_quiet?: WhenQuiet;
     /** What "update all" does, such as a script that installs one device after another. Without it, there is no such button. */
     install_action?: ActionConfig;
+    /** The whole card, or a single row with its status. */
+    layout?: Layout;
+    /** No buttons, for a dashboard nobody touches. A row still opens its entity's dialog. */
+    read_only?: boolean;
 }
 
 /**
@@ -128,6 +132,11 @@ export interface Group {
 }
 
 export type WhenQuiet = "groups" | "tiles" | "line";
+
+export type Layout = "full" | "line";
+
+/** The first is the default. */
+export const LAYOUTS: Layout[] = ["full", "line"];
 
 /** The first is the default. */
 export const WHEN_QUIET: WhenQuiet[] = ["groups", "tiles", "line"];

@@ -661,3 +661,76 @@ describe("a waiting row", () => {
         expect((await row(0)).querySelector(".end")).toBeNull();
     });
 });
+
+describe("the line layout", () => {
+    const LINE: Partial<UpdatesCardConfig> = { ...CONFIG, layout: "line" };
+    const parts = (element: UpdatesCard) => [
+        text(one(element, ".look-line-main")),
+        text(one(element, ".look-rest-long")),
+        one(element, ".hd-icon")?.className.match(/\b(current|pending|running|failed|unreachable|problem)\b/)?.[1],
+    ];
+
+    it("is always one row, at least six columns wide", async () => {
+        const element = await card(home(WAITING), LINE);
+        expect(element.getGridOptions()).toEqual({ columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 });
+        expect(element.getCardSize()).toBe(2);
+        expect(one(element, ".look-title")).toBeNull();
+    });
+
+    it("says all is up to date with how many devices there are and the version they share", async () => {
+        const element = await card(home({ installed: "2026.2.0", latest: "2026.2.0" }), LINE);
+        expect(parts(element)).toEqual(["All up to date", "7 devices · Firmware 2026.2.0", "current"]);
+        expect(one(element, ".action")).toBeNull();
+    });
+
+    it("puts what is out of reach first while nothing waits, with how many are up to date after it", async () => {
+        const element = await card(home({ installed: "2026.2.0" }, { state: "unavailable" }), LINE);
+        expect(parts(element)).toEqual(["3 unreachable", "4 up to date", "unreachable"]);
+    });
+
+    it("says how many wait, the version they all go to and what is out of reach, with the header's button", async () => {
+        const element = await card(home(WAITING, { state: "unavailable" }), LINE);
+        expect(parts(element)).toEqual([
+            translate("en", "line.pending").replace("{n}", "4"),
+            "Firmware 2026.2.0 · 3 unreachable",
+            "pending",
+        ]);
+        expect(text(one(element, ".action"))).toBe("Update all");
+        expect(one(element, ".action .look-line-label")).not.toBeNull();
+    });
+
+    it("says that none were found without entities", async () => {
+        const element = await card(fakeHass([]), { layout: "line" });
+        expect(text(one(element, ".look-line-main"))).toBe(translate("en", "common.no_entities"));
+    });
+
+    it("refuses an unknown layout and a read_only that isn't true or false", () => {
+        const element = document.createElement("updates-card");
+        expect(() => element.setConfig({ type: "custom:updates-card", layout: "compact" } as never)).toThrow(
+            translate(browserLanguage(), "common.invalid_layout"),
+        );
+        expect(() => element.setConfig({ type: "custom:updates-card", read_only: "yes" } as never)).toThrow(
+            translate(browserLanguage(), "common.invalid_read_only"),
+        );
+    });
+});
+
+describe("read_only", () => {
+    it("hides Update all and each row's update button, and says the same", async () => {
+        const element = await card(home(WAITING), { ...CONFIG, read_only: true });
+        expect(one(element, ".action")).toBeNull();
+        expect(one(element, ".install")).toBeNull();
+        expect(text(one(element, ".hd-sub"))).toBe(translate("en", "common.pending_count").replace("{n}", "7"));
+    });
+
+    it("hides the Show buttons, as nobody taps them", async () => {
+        const quiet = home({ installed: "2026.2.0" });
+        expect(one(await card(quiet, { ...CONFIG, when_quiet: "tiles" }), ".show")).not.toBeNull();
+        expect(one(await card(quiet, { ...CONFIG, when_quiet: "tiles", read_only: true }), ".show")).toBeNull();
+    });
+
+    it("hides the line's button too", async () => {
+        const element = await card(home(WAITING), { ...CONFIG, layout: "line", read_only: true });
+        expect(one(element, ".action")).toBeNull();
+    });
+});

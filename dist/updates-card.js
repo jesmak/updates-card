@@ -921,6 +921,8 @@ var en_default = {
     invalid_height: "Invalid height. It must be a number of pixels, at least {min}.",
     invalid_list_rows: "Invalid list_rows. It must be a whole number of at least 1.",
     invalid_when_quiet: "Invalid when_quiet. It must be groups, tiles or line.",
+    invalid_layout: "Invalid layout. It must be full or line.",
+    invalid_read_only: "Invalid read_only. It must be true or false.",
     no_entities: "No update entities found",
     all_current: "All up to date",
     current_unreachable: "Up to date \xB7 {n} unreachable",
@@ -953,7 +955,18 @@ var en_default = {
     failed: "Failed",
     unreachable: "Unreachable"
   },
+  line: {
+    pending: "{n} waiting",
+    devices_one: "{n} device",
+    devices_other: "{n} devices"
+  },
   editor: {
+    layout: "Layout",
+    layout_helper: "Full shows everything. Line is a single row with the card's status and its button.",
+    layout_full: "Full",
+    layout_line: "Line",
+    read_only: "Read only",
+    read_only_helper: "The card gets nothing to tap. Meant for a static dashboard, such as a kiosk screen without touch.",
     title: "Title",
     kind_filter: "Automatic",
     kind_filter_helper: "Updates by integration and area. New entities appear on the card by themselves.",
@@ -1029,6 +1042,8 @@ var fi_default = {
     invalid_height: "Virheellinen height. Sen on oltava luku pikselein\xE4, v\xE4hint\xE4\xE4n {min}.",
     invalid_list_rows: "Virheellinen list_rows. Sen on oltava kokonaisluku, v\xE4hint\xE4\xE4n 1.",
     invalid_when_quiet: "Virheellinen when_quiet. Sen on oltava groups, tiles tai line.",
+    invalid_layout: "Virheellinen layout. Sen on oltava full tai line.",
+    invalid_read_only: "Virheellinen read_only. Sen on oltava true tai false.",
     no_entities: "P\xE4ivitysentiteettej\xE4 ei l\xF6ytynyt",
     all_current: "Kaikki ajan tasalla",
     current_unreachable: "Ajan tasalla \xB7 {n} ei tavoitettavissa",
@@ -1061,7 +1076,18 @@ var fi_default = {
     failed: "Ep\xE4onnistui",
     unreachable: "Ei tavoitettavissa"
   },
+  line: {
+    pending: "{n} odottaa",
+    devices_one: "{n} laite",
+    devices_other: "{n} laitetta"
+  },
   editor: {
+    layout: "Asettelu",
+    layout_helper: "T\xE4ysi n\xE4ytt\xE4\xE4 kaiken. Rivi on yksi ainoa rivi, jossa on kortin tila ja sen painike.",
+    layout_full: "T\xE4ysi",
+    layout_line: "Rivi",
+    read_only: "Vain luku",
+    read_only_helper: "Kortille ei lis\xE4t\xE4 napautettavia elementtej\xE4. Tarkoitettu staattiselle kojelaudalle, esim. kioskin\xE4yt\xF6lle joka ei tue kosketusta.",
     title: "Otsikko",
     kind_filter: "Automaattinen",
     kind_filter_helper: "P\xE4ivitykset integraation ja alueen mukaan. Uudet entiteetit ilmestyv\xE4t kortille automaattisesti.",
@@ -1160,6 +1186,7 @@ function browserLanguage() {
 }
 
 // src/types.ts
+var LAYOUTS = ["full", "line"];
 var WHEN_QUIET = ["groups", "tiles", "line"];
 
 // src/updates.ts
@@ -1461,27 +1488,46 @@ var UpdatesCardEditor = class extends i4 {
   }
   render() {
     if (!this.hass) return A;
+    const line = this.config.layout === "line";
     return b2`${this.form(
-      [{ name: "title", selector: { text: {} } }],
-      { title: this.config.title },
-      (value) => this.setTop({ title: value.title })
+      [
+        {
+          name: "layout",
+          required: true,
+          selector: {
+            select: {
+              mode: "dropdown",
+              options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) }))
+            }
+          }
+        },
+        ...line ? [] : [{ name: "title", selector: { text: {} } }]
+      ],
+      { layout: this.config.layout ?? LAYOUTS[0], title: this.config.title },
+      (value) => this.setTop({
+        layout: value.layout,
+        ...line ? {} : { title: value.title }
+      })
     )}
         ${this.groupList()}
         ${this.form(
       [
         { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-        {
-          name: "when_quiet",
-          required: true,
-          selector: {
-            select: {
-              mode: "dropdown",
-              options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) }))
+        ...line ? [] : [
+          {
+            name: "when_quiet",
+            required: true,
+            selector: {
+              select: {
+                mode: "dropdown",
+                options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) }))
+              }
             }
           }
-        },
+        ],
         // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-        ...heightStyle(this.config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]
+        ...line || heightStyle(this.config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }],
+        { name: "read_only", selector: { boolean: {} } }
       ],
       {
         ...this.config,
@@ -1747,6 +1793,8 @@ var UpdatesCardEditor = class extends i4 {
       if (empty(config[key])) delete config[key];
     }
     if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
+    if (config.layout === LAYOUTS[0]) delete config.layout;
+    if (!config.read_only) delete config.read_only;
     if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
     this.config = config;
     window.clearTimeout(this.pending);
@@ -2062,6 +2110,142 @@ function revealIn(scroller, first, last) {
     scroller.scrollBy({ top: down, behavior: "smooth" });
   }
 }
+var lookLine = /* @__PURE__ */ (() => i`
+    .look-line {
+        display: flex;
+        flex-direction: row;
+        align-items: center;
+        gap: 10px;
+        box-sizing: border-box;
+        height: 56px;
+        padding: 12px;
+    }
+
+    .look-line-main {
+        flex: 0 1 auto;
+        min-width: 0;
+        font-size: 16px;
+        line-height: 24px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    /* Its basis is 0, so the main text has the first claim on the room. The words and the icons lie in one cell, the
+       hidden one keeping its width, so each can be measured whichever is shown. */
+    .look-line-rest {
+        flex: 1 1 0;
+        min-width: 0;
+        display: grid;
+        justify-items: end;
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--secondary-text-color);
+    }
+
+    .look-rest-long,
+    .look-rest-short {
+        grid-area: 1 / 1;
+        max-width: 100%;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .look-rest-short {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        visibility: hidden;
+    }
+
+    .look-fit-icons .look-rest-long,
+    .look-fit-none .look-rest-long {
+        visibility: hidden;
+    }
+
+    .look-fit-icons .look-rest-short {
+        visibility: visible;
+    }
+
+    .look-rest-item {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-rest-item ha-icon {
+        display: flex;
+    }
+
+    /* A part that is only an icon, in the words before the rest. */
+    .look-rest-icon {
+        display: inline-flex;
+        vertical-align: -3px;
+        margin-inline-end: 6px;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-rest-short .look-rest-icon {
+        margin-inline-end: 0;
+    }
+
+    .look-line-iconic .look-line-label {
+        display: none;
+    }
+`)();
+function lineRest(parts, fit) {
+  const icon = (part) => {
+    const title = part.title ?? part.long ?? "";
+    return b2`<ha-icon
+            class="look-rest-icon ${part.tone ?? ""}"
+            icon=${part.icon ?? ""}
+            title=${title}
+            aria-label=${title}
+        ></ha-icon>`;
+  };
+  const worded = parts.filter((part) => part.long);
+  return b2`<span class="look-line-rest">
+        <span class="look-rest-long" aria-hidden=${fit.rest === "words" ? "false" : "true"}
+            >${parts.filter((part) => !part.long && part.icon).map(icon)}${worded.map(
+    (part, index) => b2`${index ? " \xB7 " : ""}<span class=${part.tone ?? ""} title=${part.title ?? A}>${part.long}</span>`
+  )}</span
+        >
+        <span class="look-rest-short" aria-hidden=${fit.rest === "icons" ? "false" : "true"}>
+            ${parts.filter((part) => part.icon && !part.minor).map(
+    (part) => part.long || part.short !== void 0 ? b2`<span
+                              class="look-rest-item ${part.tone ?? ""}"
+                              title=${part.title ?? part.long ?? ""}
+                              aria-label=${part.title ?? part.long ?? ""}
+                              ><ha-icon icon=${part.icon}></ha-icon>${part.short ?? A}</span
+                          >` : icon(part)
+  )}
+        </span>
+    </span>`;
+}
+var SLACK_PX = 0.01;
+function measureLine(root, drawn) {
+  const cut = (part) => !!part && part.scrollWidth > part.clientWidth + SLACK_PX;
+  const empty2 = (part) => !part || !part.textContent?.trim() && !part.childElementCount;
+  const main = root.querySelector(".look-line-main");
+  const text = root.querySelector(".look-line-label");
+  let label = drawn.label;
+  if (text && main) {
+    if (label) {
+      text.dataset.width = String(text.offsetWidth);
+      label = !cut(main);
+    } else {
+      const free = root.querySelector(".look-line-rest")?.clientWidth ?? 0;
+      label = !cut(main) && free >= Number(text.dataset.width ?? Infinity);
+    }
+  }
+  const long = root.querySelector(".look-rest-long");
+  const short = root.querySelector(".look-rest-short");
+  const rest = empty2(long) || !cut(long) ? "words" : !empty2(short) && !cut(short) ? "icons" : "none";
+  return { rest, label };
+}
 
 // src/updates-card.ts
 console.info(
@@ -2080,7 +2264,7 @@ registry.customCards.push({
   preview: true
 });
 var px = (value) => parseFloat(value) || 0;
-var SLACK_PX = 0.01;
+var SLACK_PX2 = 0.01;
 var MIN_ROWS = 5;
 var LIST_END_PX = 8;
 var NARROW_PX = 400;
@@ -2117,6 +2301,7 @@ var UpdatesCard = class extends i4 {
     this.beside = false;
     this.sliding = false;
     this.narrow = false;
+    this.lineFit = { rest: "words", label: true };
     this.tight = false;
     this.resizes = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver(() => this.measureSoon());
     /** Whether the install-all script was running at the last update, whether its run has taken on its rows, and when it last stopped. */
@@ -2182,13 +2367,25 @@ var UpdatesCard = class extends i4 {
     if (config.when_quiet != null && !WHEN_QUIET.includes(config.when_quiet)) {
       throw new Error(translate(browserLanguage(), "common.invalid_when_quiet"));
     }
+    if (config.layout != null && !LAYOUTS.includes(config.layout)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_layout"));
+    }
+    if (config.read_only != null && typeof config.read_only !== "boolean") {
+      throw new Error(translate(browserLanguage(), "common.invalid_read_only"));
+    }
     this.config = normalizeConfig(config);
   }
   getCardSize() {
-    return cardSize(this.config ?? {});
+    return this.config?.layout === "line" ? 2 : cardSize(this.config ?? {});
   }
-  /** With no rows or height of its own the card follows its content, which the layout tab calls automatic. */
+  /**
+   * With no rows or height of its own the card follows its content, which the layout tab calls automatic. The line is
+   * always one row.
+   */
   getGridOptions() {
+    if (this.config?.layout === "line") {
+      return { columns: 12, min_columns: 6, rows: 1, min_rows: 1, max_rows: 1 };
+    }
     const rows = gridRows(this.config ?? {});
     return { columns: 12, min_columns: 6, min_rows: MIN_ROWS, ...rows === void 0 ? {} : { rows } };
   }
@@ -2246,6 +2443,10 @@ var UpdatesCard = class extends i4 {
         this.narrow = !this.narrow;
         return;
       }
+      if (this.config?.layout === "line") {
+        this.fitLine();
+        return;
+      }
       if (!this.measureAction()) {
         return;
       }
@@ -2275,7 +2476,7 @@ var UpdatesCard = class extends i4 {
     const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
     if (!list) {
       const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
-      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
+      card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX2)}px`;
       return;
     }
     const line = list.nextElementSibling;
@@ -2318,7 +2519,7 @@ var UpdatesCard = class extends i4 {
     const fits = infos.every((info, i7) => {
       const style = getComputedStyle(info);
       const parts = [...info.children].reduce((sum, part) => sum + px(getComputedStyle(part).width), 0);
-      return parts + px(style.columnGap) <= px(style.width) + SLACK_PX && sideBySide[i7] <= under[i7] + SLACK_PX;
+      return parts + px(style.columnGap) <= px(style.width) + SLACK_PX2 && sideBySide[i7] <= under[i7] + SLACK_PX2;
     });
     card.classList.remove("measuring");
     card.classList.toggle("beside", was);
@@ -2503,6 +2704,9 @@ var UpdatesCard = class extends i4 {
     const title = this.config.title ?? this.text("common.title");
     const all = new Map(this.groupList.flatMap((g2) => g2.rows.map((r6) => [r6.entity_id, r6])));
     if (this.groupList.every((g2) => g2.entities.length === 0)) {
+      if (this.config.layout === "line") {
+        return this.renderLine(void 0, A, { main: this.text("common.no_entities"), parts: [] });
+      }
       return b2`<ha-card style=${this.cardStyle()}>
                 <div class="look-header hd"><div class="look-title hd-title" title=${title}>${title}</div></div>
                 <div class="message">${this.text("common.no_entities")}</div>
@@ -2514,16 +2718,18 @@ var UpdatesCard = class extends i4 {
       (r6) => !shown.get(r6.entity_id).row.pending && !r6.unreachable && !this.installs.has(r6.entity_id)
     );
     const unreachable = [...all.values()].filter((r6) => r6.unreachable && !this.installs.has(r6.entity_id));
+    const line = this.config.layout === "line";
     if (active.length === 0) {
-      return this.folded(title, current.length, unreachable.length);
+      return line ? this.quietLine(current.length, unreachable.length) : this.folded(title, current.length, unreachable.length);
     }
     const script = scriptOf(this.config.install_action);
     const runs = [...this.installs.values()].filter((i7) => i7.by === "run");
     const busy = active.some((s5) => s5.status === "running");
     let action = A;
-    if (this.running && script) {
+    if (this.config.read_only) {
+    } else if (this.running && script) {
       action = b2`<button class="action ghost" @click=${() => this.stop(script)}>
-                <ha-icon icon="mdi:stop"></ha-icon><span>${this.text("common.stop")}</span>
+                <ha-icon icon="mdi:stop"></ha-icon><span class="look-line-label">${this.text("common.stop")}</span>
             </button>`;
     } else if (installAction(this.config) && active.some((s5) => s5.row.pending && s5.row.canInstall)) {
       const label = this.text("common.update_all");
@@ -2534,11 +2740,14 @@ var UpdatesCard = class extends i4 {
                 ?disabled=${busy}
                 @click=${() => this.act(installAction(this.config))}
             >
-                <ha-icon icon="mdi:update"></ha-icon><span>${label}</span>
+                <ha-icon icon="mdi:update"></ha-icon><span class="look-line-label">${label}</span>
             </button>`;
     }
     const status = this.statusLine(active, runs);
     const state = busy || this.running ? "running" : active.some((s5) => s5.status === "failed") ? "failed" : active.some((s5) => s5.row.pending && s5.row.kind !== "problem") ? "pending" : active.some((s5) => s5.row.pending) ? "problem" : "current";
+    if (line) {
+      return this.renderLine(state, action, this.lineParts(active, runs, unreachable.length));
+    }
     const currentText = this.text("common.current_count", { n: current.length });
     return b2`
             <ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>
@@ -2549,12 +2758,101 @@ var UpdatesCard = class extends i4 {
                 </div>
                 ${current.length > 0 ? b2`<div class="switch">
                               <span class="switch-text" title=${currentText}>${currentText}</span>
-                              <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
-                                  ${this.text(this.open ? "common.hide" : "common.show")}
-                              </button>
+                              ${this.toggleButton(this.open, this.toggleAll)}
                           </div>` : A}
             </ha-card>
         `;
+  }
+  /**
+   * The line: the state's disc, the status in words in its colour, the rest after it, and the header's button. Without
+   * a state, as when no entity was found, it has no disc and says so quietly, as the full card does.
+   */
+  renderLine(state, action, { main, parts }) {
+    const classes = ["as-line", "look-line", `look-fit-${this.lineFit.rest}`, this.lineFit.label ? "" : "look-line-iconic"];
+    return b2`<ha-card class=${classes.join(" ")}>
+            ${state ? this.headerIcon(state) : A}
+            <span class="look-line-main line-tone ${state ?? "muted"}" title=${main}>${main}</span>
+            ${lineRest(parts, this.lineFit)} ${action}
+        </ha-card>`;
+  }
+  /** The line while nothing waits: all up to date, or what is out of reach, with how many there are. */
+  quietLine(current, unreachable) {
+    if (current + unreachable === 0) {
+      return this.renderLine("current", A, { main: this.text("common.all_current"), parts: [] });
+    }
+    if (unreachable > 0) {
+      return this.renderLine("unreachable", A, {
+        main: this.text("common.unreachable_count", { n: unreachable }),
+        parts: current > 0 ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }] : []
+      });
+    }
+    const shared = this.sharedRow((row) => row.installed);
+    const devices = this.text(current === 1 ? "line.devices_one" : "line.devices_other", { n: current });
+    return this.renderLine("current", A, {
+      main: this.text("common.all_current"),
+      parts: [
+        { long: devices, icon: "mdi:devices", short: current },
+        ...shared?.installed ? [{ long: `${shared.software} ${shared.installed}`, minor: true }] : []
+      ]
+    });
+  }
+  /**
+   * What the line says while something waits, as the status line does: what is being updated and how far the run is,
+   * what failed and what still waits, or what waits, with the version they all go to and what is out of reach.
+   */
+  lineParts(active, runs, unreachable) {
+    const names = (status) => active.filter((s5) => s5.status === status).map((s5) => s5.row.name).join(", ");
+    const pending = active.filter((s5) => s5.row.pending && s5.row.kind !== "problem").length;
+    const problems = active.filter((s5) => s5.row.pending && s5.row.kind === "problem").length;
+    const away = unreachable > 0 ? [
+      {
+        long: this.text("common.unreachable_count", { n: unreachable }),
+        icon: "mdi:lan-disconnect",
+        short: unreachable,
+        tone: "warns"
+      }
+    ] : [];
+    const progress = this.running && runs.length > 0 ? [{ long: this.text("common.progress", { done: runs.filter((i7) => i7.doneAt !== void 0).length, n: runs.length }) }] : [];
+    if (names("running")) {
+      return { main: this.text("common.updating", { name: names("running") }), parts: progress };
+    }
+    if (this.running) {
+      return { main: this.text("common.update_all_running"), parts: progress };
+    }
+    const waiting = pending > 0 ? [{ long: this.text("common.pending_count", { n: pending }), icon: "mdi:arrow-up", short: pending }] : [];
+    const attention = problems > 0 ? [{ long: this.text("common.attention_count", { n: problems }), icon: "mdi:alert-outline", short: problems }] : [];
+    if (names("failed")) {
+      return { main: this.text("common.failed", { name: names("failed") }), parts: [...waiting, ...attention, ...away] };
+    }
+    if (pending === 0 && problems === 0) {
+      return { main: this.text("common.all_updated"), parts: away };
+    }
+    const pendingRows = active.filter((s5) => s5.row.pending && s5.row.kind === "update").map((s5) => s5.row);
+    const target = pendingRows.length > 1 && pendingRows.every((r6) => r6.softwareKey === pendingRows[0].softwareKey && r6.latest === pendingRows[0].latest) ? pendingRows[0] : void 0;
+    const version = target?.latest ? [{ long: `${target.software} ${target.latest}`, minor: true }] : [];
+    return pending > 0 ? { main: this.text("line.pending", { n: pending }), parts: [...attention, ...version, ...away] } : { main: attention[0].long, parts: away };
+  }
+  /** The one row whose software every reachable update entity shares, at the same version as `version` reads it. */
+  sharedRow(version) {
+    const rows = [...new Map(this.groupList.flatMap((group) => group.rows).map((row) => [row.entity_id, row])).values()];
+    const updating = rows.filter((row) => row.kind === "update" && !row.unreachable);
+    return updating.length > 1 && updating.every((row) => row.softwareKey === updating[0].softwareKey && version(row) === version(updating[0])) ? updating[0] : void 0;
+  }
+  /** Measures the line, as `measureLine()` says. */
+  fitLine() {
+    const fit = measureLine(this.renderRoot, this.lineFit);
+    if (fit.rest !== this.lineFit.rest || fit.label !== this.lineFit.label) {
+      this.lineFit = fit;
+    }
+  }
+  /** A Show or Hide button for what opens under it. A read-only card has none, as nobody taps it. */
+  toggleButton(open, toggle) {
+    if (this.config.read_only) {
+      return A;
+    }
+    return b2`<button class="show" aria-expanded=${open ? "true" : "false"} @click=${toggle}>
+            ${this.text(open ? "common.hide" : "common.show")}
+        </button>`;
   }
   /** The icon before the title, which tells at a glance what the status line under it says. */
   headerIcon(state) {
@@ -2588,9 +2886,7 @@ var UpdatesCard = class extends i4 {
       b2`${mode === "tiles" ? this.tiles() : A}
                 <div class="switch quiet">
                     <span class="switch-text" title=${count}>${count}</span>
-                    <button class="show" aria-expanded=${this.open ? "true" : "false"} @click=${this.toggleAll}>
-                        ${this.text(this.open ? "common.hide" : "common.show")}
-                    </button>
+                    ${this.toggleButton(this.open, this.toggleAll)}
                 </div>
                 <div class="list look-scroll">
                     ${this.fold(this.open, b2`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
@@ -2605,8 +2901,7 @@ var UpdatesCard = class extends i4 {
     const rows = [...new Map(this.groupList.flatMap((group) => group.rows).map((row) => [row.entity_id, row])).values()];
     const groups = this.groupList.filter((group) => group.rows.length > 0).length;
     const away = rows.filter((row) => row.unreachable).length;
-    const updating = rows.filter((row) => row.kind === "update" && !row.unreachable);
-    const shared = updating.length > 1 && updating.every((row) => row.softwareKey === updating[0].softwareKey && row.installed === updating[0].installed) ? updating[0] : void 0;
+    const shared = this.sharedRow((row) => row.installed);
     const tile = (value, name, warns = false) => b2`<div class="tile ${warns ? "warns" : ""}">
                 <div class="tile-name" title=${name}>${name}</div>
                 <div class="tile-value" title=${value}>${value}</div>
@@ -2763,7 +3058,7 @@ var UpdatesCard = class extends i4 {
     if (row.kind === "problem") {
       return this.problemRow(row);
     }
-    const offerInstall = row.canInstall && !row.unreachable && !this.running && (status === "pending" || status === "failed");
+    const offerInstall = !this.config.read_only && row.canInstall && !row.unreachable && !this.running && (status === "pending" || status === "failed");
     const label = this.text("common.install", { name: row.name });
     let end = A;
     if (offerInstall) {
@@ -2868,9 +3163,7 @@ var UpdatesCard = class extends i4 {
             <div class="off-line">
                 <ha-icon icon="mdi:lan-disconnect"></ha-icon>
                 <span class="grow">${this.text("common.unreachable_count", { n: rows.length })}</span>
-                <button class="show" aria-expanded=${isOpen ? "true" : "false"} @click=${() => this.toggle(key)}>
-                    ${this.text(isOpen ? "common.hide" : "common.show")}
-                </button>
+                ${this.toggleButton(isOpen, () => this.toggle(key))}
             </div>
             ${this.fold(
       isOpen,
@@ -3025,6 +3318,7 @@ var UpdatesCard = class extends i4 {
   static get styles() {
     return [
       lookHeader,
+      lookLine,
       lookScroll,
       i`
                 /* A column held to its rows: the header and the bottom line stay put and the list scrolls. */
@@ -3073,22 +3367,49 @@ var UpdatesCard = class extends i4 {
                 }
 
                 /* The disc before the title takes the colour of the card's state. Green is for nothing to do. */
-                .hd-icon {
+                .hd-icon,
+                .line-tone {
                     --look-state: var(--success-color, #43a047);
                 }
 
-                .hd-icon.pending,
-                .hd-icon.running {
+                :is(.hd-icon, .line-tone):is(.pending, .running) {
                     --look-state: var(--uc-info);
                 }
 
-                .hd-icon.unreachable,
-                .hd-icon.problem {
+                :is(.hd-icon, .line-tone):is(.unreachable, .problem) {
                     --look-state: var(--warning-color, #ffa600);
                 }
 
-                .hd-icon.failed {
+                :is(.hd-icon, .line-tone).failed {
                     --look-state: var(--error-color, #db4437);
+                }
+
+                /* The line says the card's status in the state's colour, as the disc beside it. Not named line, which
+                   when_quiet's line already is. */
+                .line-tone {
+                    color: var(--look-state);
+                }
+
+                .line-tone.muted {
+                    color: var(--secondary-text-color);
+                }
+
+                .as-line .warns {
+                    color: var(--warning-color, #ffa600);
+                }
+
+                /* On a narrow line the button is its icon, as the header's on a tight card. */
+                .look-line-iconic .action {
+                    width: 32px;
+                    height: 32px;
+                    padding: 0;
+                    border-radius: 50%;
+                    justify-content: center;
+                    --mdc-icon-size: 20px;
+                }
+
+                .look-line-iconic .action ha-icon {
+                    display: inline-flex;
                 }
 
                 /* With no title, the status line takes its place beside the icon, at its own size. */
@@ -3891,6 +4212,9 @@ __decorateClass([
 __decorateClass([
   r5()
 ], UpdatesCard.prototype, "narrow", 2);
+__decorateClass([
+  r5()
+], UpdatesCard.prototype, "lineFit", 2);
 __decorateClass([
   r5()
 ], UpdatesCard.prototype, "tight", 2);

@@ -14,7 +14,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import type { EntityConfig, GroupConfig, UpdatesCardConfig } from "./types";
-import { WHEN_QUIET } from "./types";
+import { LAYOUTS, WHEN_QUIET } from "./types";
 import { ATTRIBUTES_BY_KIND, kindOf, normalizeConfig, updateIntegrations } from "./updates";
 
 interface SchemaEntry {
@@ -112,27 +112,52 @@ export class UpdatesCardEditor extends LitElement {
 
     protected render(): TemplateResult | typeof nothing {
         if (!this.hass) return nothing;
-        return html`${this.form([{ name: "title", selector: { text: {} } }], { title: this.config.title }, (value) =>
-            this.setTop({ title: value.title as string | undefined }),
+        // The line has no title, and while nothing waits it says so in words, whatever when_quiet says.
+        const line = this.config.layout === "line";
+        return html`${this.form(
+            [
+                {
+                    name: "layout",
+                    required: true,
+                    selector: {
+                        select: {
+                            mode: "dropdown",
+                            options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) })),
+                        },
+                    },
+                },
+                ...(line ? [] : [{ name: "title", selector: { text: {} } }]),
+            ],
+            { layout: this.config.layout ?? LAYOUTS[0], title: this.config.title },
+            (value) =>
+                this.setTop({
+                    layout: value.layout as UpdatesCardConfig["layout"],
+                    ...(line ? {} : { title: value.title as string | undefined }),
+                }),
         )}
         ${this.groupList()}
         ${this.form(
             [
                 { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-                {
-                    name: "when_quiet",
-                    required: true,
-                    selector: {
-                        select: {
-                            mode: "dropdown",
-                            options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) })),
-                        },
-                    },
-                },
+                ...(line
+                    ? []
+                    : [
+                          {
+                              name: "when_quiet",
+                              required: true,
+                              selector: {
+                                  select: {
+                                      mode: "dropdown",
+                                      options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) })),
+                                  },
+                              },
+                          },
+                      ]),
                 // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-                ...(heightStyle(this.config, "grid")
+                ...(line || heightStyle(this.config, "grid")
                     ? []
                     : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]),
+                { name: "read_only", selector: { boolean: {} } },
             ],
             {
                 ...this.config,
@@ -430,6 +455,8 @@ export class UpdatesCardEditor extends LitElement {
         }
         // The defaults are left out of the YAML.
         if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
+        if (config.layout === LAYOUTS[0]) delete config.layout;
+        if (!config.read_only) delete config.read_only;
         if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
         this.config = config;
         // A typed change goes once typing pauses, a click at once, along with anything typed before it.
