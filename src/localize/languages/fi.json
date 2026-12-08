@@ -54,7 +54,7 @@
         "layout_full": "Täysi",
         "layout_line": "Rivi",
         "read_only": "Vain luku",
-        "read_only_helper": "Kortille ei lisätä napautettavia elementtejä. Tarkoitettu staattiselle kojelaudalle, esim. kioskinäytölle joka ei tue kosketusta.",
+        "read_only_helper": "Kortille ei lisätä painikkeita. Tarkoitettu staattiselle kojelaudalle, esim. kioskinäytölle, joka ei tue kosketusta.",
         "title": "Otsikko",
         "kind_filter": "Automaattinen",
         "kind_filter_helper": "Päivitykset integraation ja alueen mukaan. Uudet entiteetit ilmestyvät kortille automaattisesti.",

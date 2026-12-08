@@ -966,7 +966,7 @@ var en_default = {
     layout_full: "Full",
     layout_line: "Line",
     read_only: "Read only",
-    read_only_helper: "The card gets nothing to tap. Meant for a static dashboard, such as a kiosk screen without touch.",
+    read_only_helper: "The card gets no buttons. Meant for a static dashboard, such as a kiosk screen without touch.",
     title: "Title",
     kind_filter: "Automatic",
     kind_filter_helper: "Updates by integration and area. New entities appear on the card by themselves.",
@@ -1087,7 +1087,7 @@ var fi_default = {
     layout_full: "T\xE4ysi",
     layout_line: "Rivi",
     read_only: "Vain luku",
-    read_only_helper: "Kortille ei lis\xE4t\xE4 napautettavia elementtej\xE4. Tarkoitettu staattiselle kojelaudalle, esim. kioskin\xE4yt\xF6lle joka ei tue kosketusta.",
+    read_only_helper: "Kortille ei lis\xE4t\xE4 painikkeita. Tarkoitettu staattiselle kojelaudalle, esim. kioskin\xE4yt\xF6lle, joka ei tue kosketusta.",
     title: "Otsikko",
     kind_filter: "Automaattinen",
     kind_filter_helper: "P\xE4ivitykset integraation ja alueen mukaan. Uudet entiteetit ilmestyv\xE4t kortille automaattisesti.",
@@ -2192,8 +2192,13 @@ var lookLine = /* @__PURE__ */ (() => i`
         margin-inline-end: 0;
     }
 
+    /* Hidden but still laid out, out of the flow at the row's end, so measureLine() can read the room it needs. */
     .look-line-iconic .look-line-label {
-        display: none;
+        position: absolute;
+        inset-inline-end: 0;
+        visibility: hidden;
+        white-space: nowrap;
+        pointer-events: none;
     }
 `)();
 function lineRest(parts, fit) {
@@ -2226,19 +2231,19 @@ function lineRest(parts, fit) {
     </span>`;
 }
 var SLACK_PX = 0.01;
+var LABEL_ROOM_PX = 24;
 function measureLine(root, drawn) {
   const cut = (part) => !!part && part.scrollWidth > part.clientWidth + SLACK_PX;
   const empty2 = (part) => !part || !part.textContent?.trim() && !part.childElementCount;
   const main = root.querySelector(".look-line-main");
   const text = root.querySelector(".look-line-label");
-  let label = drawn.label;
+  let label = true;
   if (text && main) {
-    if (label) {
-      text.dataset.width = String(text.offsetWidth);
+    if (drawn.label) {
       label = !cut(main);
     } else {
       const free = root.querySelector(".look-line-rest")?.clientWidth ?? 0;
-      label = !cut(main) && free >= Number(text.dataset.width ?? Infinity);
+      label = !cut(main) && free >= text.offsetWidth + LABEL_ROOM_PX;
     }
   }
   const long = root.querySelector(".look-rest-long");
@@ -2819,7 +2824,7 @@ var UpdatesCard = class extends i4 {
     if (this.running) {
       return { main: this.text("common.update_all_running"), parts: progress };
     }
-    const waiting = pending > 0 ? [{ long: this.text("common.pending_count", { n: pending }), icon: "mdi:arrow-up", short: pending }] : [];
+    const waiting = pending > 0 ? [{ long: this.text("line.pending", { n: pending }), icon: "mdi:arrow-up", short: pending }] : [];
     const attention = problems > 0 ? [{ long: this.text("common.attention_count", { n: problems }), icon: "mdi:alert-outline", short: problems }] : [];
     if (names("failed")) {
       return { main: this.text("common.failed", { name: names("failed") }), parts: [...waiting, ...attention, ...away] };

@@ -103,7 +103,7 @@ with the entity and the options its row reads:
 Update entities hidden in Home Assistant are left out, except when listed in `entities`. Sensors and binary sensors are
 taken only from `entities`, never by the filters.
 
-Configurations from before version 1.3.0, which gave a group the row attributes of all its entities and the card the
+Configurations from before version 2.0.0, which gave a group the row attributes of all its entities and the card the
 names of all rows, still work. The visual editor writes them in the shape above when something is changed in it.
 
 ## What it shows
@@ -309,17 +309,17 @@ npm run check
 `npm run check` typechecks, lints, checks formatting, runs the tests and builds `dist/updates-card.js`, which is the
 file the Marketplace installs and is committed to the repository.
 
-| Path                      | What it contains                                                                    |
-| ------------------------- | ----------------------------------------------------------------------------------- |
-| `src/updates-card.ts`     | The card itself, and how it follows installs                                        |
-| `src/editor.ts`           | The visual editor                                                                   |
-| `src/updates.ts`          | Choosing each group's entities, the rows, unreachable devices, folding and statuses |
-| `src/list-size.ts`        | The card's height in rows                                                           |
-| `src/look.ts`             | The header, the scrollbar and other looks shared with the author's other cards      |
-| `src/fade.ts`             | The fading edges of what scrolls, shared with the author's other cards              |
-| `src/localize/languages/` | The card's texts, one JSON file per language                                        |
-| `docs/screenshots.json`   | The made-up data the README's screenshots are taken from                            |
-| `tests/`                  | Tests, run with vitest                                                              |
+| Path                      | What it contains                                                                         |
+| ------------------------- | ---------------------------------------------------------------------------------------- |
+| `src/updates-card.ts`     | The card itself, and how it follows installs                                             |
+| `src/editor.ts`           | The visual editor                                                                        |
+| `src/updates.ts`          | Choosing each group's entities, the rows, unreachable devices, folding and statuses      |
+| `src/list-size.ts`        | The card's height in rows                                                                |
+| `src/look.ts`             | The header, the line, the scrollbar and other looks shared with the author's other cards |
+| `src/fade.ts`             | The fading edges of what scrolls, shared with the author's other cards                   |
+| `src/localize/languages/` | The card's texts, one JSON file per language                                             |
+| `docs/screenshots.json`   | The made-up data the README's screenshots are taken from                                 |
+| `tests/`                  | Tests, run with vitest                                                                   |
 
 ## Contributing
 

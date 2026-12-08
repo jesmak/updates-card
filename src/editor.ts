@@ -1,7 +1,8 @@
 /**
- * The card's visual editor: the title, the groups each opening its own settings under it, the action that updates
- * everything, what the card shows while nothing waits, and the list's greatest height. The card's height in rows or pixels, for a view with
- * no layout tab, and hiding the scrollbar are set in YAML only.
+ * The card's visual editor: the layout and the title, the groups each opening its own settings under it, the action that
+ * updates everything, what the card shows while nothing waits, the list's greatest height and read only. The line leaves
+ * out the title, what it shows while nothing waits and the list's height. The card's height in rows or pixels, for a view
+ * with no layout tab, and hiding the scrollbar are set in YAML only.
  *
  * A group is either filters or a list of entities, chosen when it is added and only shown after that. A listed entity opens to
  * its name and the attributes its kind of row reads.
