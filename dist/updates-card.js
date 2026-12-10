@@ -909,6 +909,229 @@ function filledHeights(rest, list, most) {
   return list > most ? { card, list: most + card - content } : { card };
 }
 
+// src/editor-parts.ts
+function helperOf(text, name) {
+  const key = `editor.${name}_helper`;
+  const helper = text(key);
+  return helper === key ? void 0 : helper;
+}
+function dropdown(name, values, text) {
+  return {
+    name,
+    required: true,
+    selector: { select: { mode: "dropdown", options: values.map((value) => ({ value, label: text(`editor.${name}_${value}`) })) } }
+  };
+}
+function layoutField(layouts, text) {
+  return dropdown("layout", layouts, text);
+}
+var TYPING_MS = 350;
+function typedOnly(after, before, texts) {
+  const a3 = after ?? {};
+  const b3 = before ?? {};
+  const changed = [.../* @__PURE__ */ new Set([...Object.keys(a3), ...Object.keys(b3)])].filter((key) => JSON.stringify(a3[key]) !== JSON.stringify(b3[key]));
+  return changed.length > 0 && changed.every((key) => texts.includes(key));
+}
+var Typing = class {
+  constructor(host, send) {
+    this.send = send;
+    host.addEventListener("focusout", () => {
+      if (this.pending !== void 0) this.now();
+    });
+  }
+  /** A change made: a typed one waits, any other goes now. */
+  changed(typed) {
+    window.clearTimeout(this.pending);
+    if (typed) this.pending = window.setTimeout(() => this.now(), TYPING_MS);
+    else this.now();
+  }
+  now() {
+    window.clearTimeout(this.pending);
+    this.pending = void 0;
+    this.send();
+  }
+};
+function editorTools(index, count, texts, move, remove) {
+  return b2`<button class="editor-act" title=${texts.up} ?disabled=${index === 0} @click=${() => move(-1)}>
+            <ha-icon icon="mdi:arrow-up"></ha-icon>
+        </button>
+        <button class="editor-act" title=${texts.down} ?disabled=${index === count - 1} @click=${() => move(1)}>
+            <ha-icon icon="mdi:arrow-down"></ha-icon>
+        </button>
+        <button class="editor-act" title=${texts.remove} @click=${remove}>
+            <ha-icon icon="mdi:delete-outline"></ha-icon>
+        </button>`;
+}
+function itemRow(item, nested) {
+  return b2`<div class="editor-item ${item.open ? "open" : ""}">
+            <button class="editor-pick" aria-expanded=${item.open ? "true" : "false"} @click=${item.toggle}>
+                <span class="editor-icon"><ha-icon icon=${item.icon}></ha-icon></span>
+                <span class="editor-text"><b>${item.title}</b>${item.sub ? b2`<small>${item.sub}</small>` : A}</span>
+                ${nested ? A : b2`<ha-icon class="editor-chevron" icon="mdi:chevron-right"></ha-icon>`}
+            </button>
+            ${item.tools}
+        </div>
+        ${item.open ? b2`<div class="editor-item-form">${item.form()}</div>` : A}`;
+}
+function editorList(items, texts, add, options = {}) {
+  const nested = options.nested ?? false;
+  return b2`<div class="editor-list ${nested ? "nested" : ""}">
+        <div class="editor-heading">${texts.heading}<span>${items.length}</span></div>
+        ${items.length ? items.map((item) => itemRow(item, nested)) : b2`<div class="editor-none">${texts.none}</div>`}
+        <button class="editor-add" aria-expanded=${options.adding === void 0 ? A : String(options.adding)} @click=${add}>
+            <ha-icon icon=${options.adding ? "mdi:close" : "mdi:plus"}></ha-icon>${texts.add}
+        </button>
+        ${options.after ?? A}
+    </div>`;
+}
+var editorListStyle = /* @__PURE__ */ (() => i`
+    .editor-list {
+        margin: 16px 0;
+        --editor-panel: var(--secondary-background-color);
+    }
+    .editor-list.nested {
+        margin: 12px 0 4px;
+        --editor-panel: var(--card-background-color);
+    }
+    .editor-heading {
+        display: flex;
+        justify-content: space-between;
+        font-weight: 500;
+        margin-bottom: 6px;
+    }
+    .editor-heading span,
+    .editor-none {
+        color: var(--secondary-text-color);
+        font-weight: 400;
+    }
+    .editor-item {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        border-radius: 8px;
+    }
+    .editor-item.open {
+        background: var(--editor-panel);
+        border-radius: 8px 8px 0 0;
+    }
+    .editor-pick,
+    .editor-act,
+    .editor-add {
+        font: inherit;
+        color: inherit;
+        background: none;
+        border: 0;
+        cursor: pointer;
+    }
+    .editor-act:disabled {
+        cursor: default;
+        opacity: 0.35;
+    }
+    .editor-pick {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 6px;
+        text-align: left;
+        border-radius: 8px;
+    }
+    .editor-list.nested .editor-pick {
+        padding: 4px;
+    }
+    .editor-icon {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        background: var(--editor-panel);
+        color: var(--state-icon-color);
+        --mdc-icon-size: 18px;
+        line-height: 0;
+    }
+    .editor-text {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+    }
+    .editor-text b {
+        font-weight: 500;
+    }
+    .editor-text b,
+    .editor-text small {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+    .editor-text small {
+        color: var(--secondary-text-color);
+        font-size: 12px;
+    }
+    .editor-chevron {
+        flex: none;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+        transition: transform var(--ha-animation-duration-normal, 250ms) ease;
+    }
+    .editor-item.open .editor-chevron {
+        transform: rotate(90deg);
+    }
+    .editor-act {
+        flex: none;
+        width: 32px;
+        height: 32px;
+        border-radius: 50%;
+        display: grid;
+        place-items: center;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+    }
+    .editor-item-form {
+        background: var(--editor-panel);
+        border-radius: 0 0 8px 8px;
+        padding: 4px 12px 12px;
+        margin-bottom: 6px;
+    }
+    .editor-list.nested .editor-item-form {
+        padding: 4px 8px;
+    }
+    .editor-add {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 8px;
+        padding: 6px 12px;
+        border-radius: 999px;
+        color: var(--primary-color);
+        border: 1px solid color-mix(in srgb, var(--primary-color) 40%, transparent);
+        --mdc-icon-size: 18px;
+    }
+    @media (hover: hover) {
+        .editor-item:not(.open) .editor-pick:hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+        }
+        .editor-pick:hover .editor-chevron {
+            color: var(--primary-text-color);
+        }
+        .editor-act:not(:disabled):hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 12%, transparent);
+            color: var(--primary-text-color);
+        }
+        .editor-add:hover {
+            border-color: var(--secondary-text-color);
+        }
+    }
+    @media (prefers-reduced-motion: reduce) {
+        .editor-chevron {
+            transition: none;
+        }
+    }
+`)();
+
 // src/localize/languages/en.json
 var en_default = {
   common: {
@@ -1445,7 +1668,6 @@ var ROW_DOMAINS = ["update", "sensor", "binary_sensor"];
 var FILTER_KEYS2 = ["integration", "areas", "exclude_areas", "exclude", "names"];
 var TYPED = ["title", "name", "list_attribute", "reason_attribute", "age_attribute", "reported_attribute"];
 var KIND_ICONS = { filter: "mdi:filter-outline", list: "mdi:format-list-bulleted" };
-var TYPING_MS = 350;
 var empty = (value) => value === void 0 || value === null || String(value).trim() === "" || Array.isArray(value) && value.length === 0;
 function tidy(value) {
   return Object.fromEntries(Object.entries(value).filter(([, field]) => !empty(field)));
@@ -1468,20 +1690,15 @@ function withFilters(group, value) {
   const names = (value.names ?? []).filter((entry) => entry?.entity || entry?.name);
   return { ...rest, ...tidy({ ...Object.fromEntries(FILTER_KEYS2.map((key) => [key, value[key]])), names }) };
 }
-function typedOnly(after, before) {
-  const a3 = after ?? {};
-  const b3 = before ?? {};
-  const changed = [.../* @__PURE__ */ new Set([...Object.keys(a3), ...Object.keys(b3)])].filter((key) => JSON.stringify(a3[key]) !== JSON.stringify(b3[key]));
-  return changed.length > 0 && changed.every((key) => TYPED.includes(key));
+function typedText(after, before) {
+  return typedOnly(after, before, TYPED);
 }
 var UpdatesCardEditor = class extends i4 {
   constructor() {
-    super();
+    super(...arguments);
     this.config = { type: "custom:updates-card" };
     this.choosing = false;
-    this.addEventListener("focusout", () => {
-      if (this.pending !== void 0) this.send();
-    });
+    this.typing = new Typing(this, () => this.send());
   }
   setConfig(config) {
     this.config = normalizeConfig(config);
@@ -1490,19 +1707,7 @@ var UpdatesCardEditor = class extends i4 {
     if (!this.hass) return A;
     const line = this.config.layout === "line";
     return b2`${this.form(
-      [
-        {
-          name: "layout",
-          required: true,
-          selector: {
-            select: {
-              mode: "dropdown",
-              options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) }))
-            }
-          }
-        },
-        ...line ? [] : [{ name: "title", selector: { text: {} } }]
-      ],
+      [layoutField(LAYOUTS, (key) => this.text(key)), ...line ? [] : [{ name: "title", selector: { text: {} } }]],
       { layout: this.config.layout ?? LAYOUTS[0], title: this.config.title },
       (value) => this.setTop({
         layout: value.layout,
@@ -1594,52 +1799,52 @@ var UpdatesCardEditor = class extends i4 {
     ];
     return b2`${label}${this.form(fields, { integration: "", ...group }, (value) => this.setGroup(index, withFilters(group, value)))}`;
   }
-  /** The groups, each a row that opens its settings under it. */
+  /** The groups, each a row that opens its settings under it, and the kinds to choose from while one is being added. */
   groupList() {
     const groups = this.config.groups ?? [];
-    const row = (group, index) => {
-      const open = this.openGroup === index;
-      return b2`<div class="item ${open ? "open" : ""}">
-                    <button class="pick" @click=${() => this.toggleGroup(index)}>
-                        <span class="icon"><ha-icon icon=${KIND_ICONS[groupKind(group)]}></ha-icon></span>
-                        <span class="text"><b>${this.groupName(group, index)}</b><small>${this.groupSummary(index)}</small></span>
-                        <ha-icon class="chev" icon=${open ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-                    </button>
-                    ${this.tools(
+    const row = (group, index) => ({
+      icon: KIND_ICONS[groupKind(group)],
+      title: this.groupName(group, index),
+      sub: this.groupSummary(index),
+      open: this.openGroup === index,
+      toggle: () => this.toggleGroup(index),
+      tools: editorTools(
         index,
         groups.length,
+        this.toolTexts(),
         (by) => this.moveGroup(index, by),
         () => this.removeGroup(index)
-      )}
-                </div>
-                ${open ? b2`<div class="item-form">
-                              ${this.form(
+      ),
+      form: () => b2`${this.form(
         [{ name: "group_name", selector: { text: {} } }],
         { group_name: group.name },
         (value) => this.setGroupName(index, value.group_name)
       )}
-                              ${this.source(index)}
-                          </div>` : A}`;
-    };
-    return b2`<div class="section">
-            <div class="heading">${this.text("editor.groups")}<span>${groups.length}</span></div>
-            ${groups.length ? groups.map(row) : b2`<div class="none">${this.text("editor.groups_none")}</div>`}
-            <button class="add" aria-expanded=${this.choosing ? "true" : "false"} @click=${() => this.choosing = !this.choosing}>
-                <ha-icon icon=${this.choosing ? "mdi:close" : "mdi:plus"}></ha-icon
-                >${this.text(this.choosing ? "editor.group_cancel" : "editor.group_add")}
-            </button>
-            ${this.choosing ? b2`<div class="choices">
-                          ${["filter", "list"].map(
+                ${this.source(index)}`
+    });
+    const choices = this.choosing ? b2`<div class="choices">
+                  ${["filter", "list"].map(
       (kind) => b2`<button class="choice" @click=${() => this.addGroup(kind)}>
-                                      <ha-icon icon=${KIND_ICONS[kind]}></ha-icon>
-                                      <span class="text"
-                                          ><b>${this.text(`editor.kind_${kind}`)}</b
-                                          ><small>${this.text(`editor.kind_${kind}_helper`)}</small></span
-                                      >
-                                  </button>`
+                              <ha-icon icon=${KIND_ICONS[kind]}></ha-icon>
+                              <span class="text"
+                                  ><b>${this.text(`editor.kind_${kind}`)}</b><small>${this.text(`editor.kind_${kind}_helper`)}</small></span
+                              >
+                          </button>`
     )}
-                      </div>` : A}
-        </div>`;
+              </div>` : A;
+    return editorList(
+      groups.map(row),
+      {
+        heading: this.text("editor.groups"),
+        none: this.text("editor.groups_none"),
+        add: this.text(this.choosing ? "editor.group_cancel" : "editor.group_add")
+      },
+      () => this.choosing = !this.choosing,
+      { adding: this.choosing, after: choices }
+    );
+  }
+  toolTexts() {
+    return { up: this.text("editor.move_up"), down: this.text("editor.move_down"), remove: this.text("editor.remove") };
   }
   groupName(group, index) {
     return group.name || this.text("editor.group_unnamed").replace("{number}", String(index + 1));
@@ -1659,31 +1864,30 @@ var UpdatesCardEditor = class extends i4 {
     ].filter(Boolean);
     return parts.length ? parts.join(" \xB7 ") : this.text("editor.summary_all");
   }
-  /** A group's listed entities, each a row that opens its settings under it. */
+  /** A group's listed entities, each a row that opens its settings under it. A list's rows are sorted by name, so they have no order to move. */
   entityList(group) {
-    const items = this.listOf(group);
     const row = (item, index) => {
       const open = this.openEntity === index;
       const state = item.entity ? this.hass?.states[item.entity] : void 0;
       const title = item.name || state?.attributes.friendly_name || item.entity;
-      return b2`<div class="entity ${open ? "open" : ""}">
-                    <button class="pick" @click=${() => this.openEntity = open ? void 0 : index}>
-                        <span class="icon"><ha-icon icon=${this.entityIcon(item.entity)}></ha-icon></span>
-                        <span class="text"><b>${title || this.text("editor.entity_new")}</b><small>${item.entity}</small></span>
-                    </button>
-                    <button class="act" title=${this.text("editor.remove")} @click=${() => this.removeEntity(group, index)}>
-                        <ha-icon icon="mdi:delete-outline"></ha-icon>
-                    </button>
-                </div>
-                ${open ? b2`<div class="entity-form">${this.entityForm(group, index)}</div>` : A}`;
+      return {
+        icon: this.entityIcon(item.entity),
+        title: title || this.text("editor.entity_new"),
+        sub: item.entity,
+        open,
+        toggle: () => this.openEntity = open ? void 0 : index,
+        tools: b2`<button class="editor-act" title=${this.text("editor.remove")} @click=${() => this.removeEntity(group, index)}>
+                    <ha-icon icon="mdi:delete-outline"></ha-icon>
+                </button>`,
+        form: () => this.entityForm(group, index)
+      };
     };
-    return b2`<div class="entities">
-            <div class="heading">${this.text("editor.entities")}<span>${items.length}</span></div>
-            ${items.length ? items.map(row) : b2`<div class="none">${this.text("editor.entities_none")}</div>`}
-            <button class="add" @click=${() => this.addEntity(group)}>
-                <ha-icon icon="mdi:plus"></ha-icon>${this.text("editor.entity_add")}
-            </button>
-        </div>`;
+    return editorList(
+      this.listOf(group).map(row),
+      { heading: this.text("editor.entities"), none: this.text("editor.entities_none"), add: this.text("editor.entity_add") },
+      () => this.addEntity(group),
+      { nested: true }
+    );
   }
   entityIcon(entity) {
     const kind = kindOf(entity);
@@ -1704,18 +1908,6 @@ var UpdatesCardEditor = class extends i4 {
       this.setEntity(group, index, { ...rest, name });
     });
   }
-  /** Buttons to move a group up or down and to remove it. A list's rows are sorted by name, so its entities have none to move. */
-  tools(index, count, move, remove) {
-    return b2`<button class="act" title=${this.text("editor.move_up")} ?disabled=${index === 0} @click=${() => move(-1)}>
-                <ha-icon icon="mdi:arrow-up"></ha-icon>
-            </button>
-            <button class="act" title=${this.text("editor.move_down")} ?disabled=${index === count - 1} @click=${() => move(1)}>
-                <ha-icon icon="mdi:arrow-down"></ha-icon>
-            </button>
-            <button class="act" title=${this.text("editor.remove")} @click=${remove}>
-                <ha-icon icon="mdi:delete-outline"></ha-icon>
-            </button>`;
-  }
   listOf(group) {
     return (this.config.groups?.[group]?.entities ?? []).map((item) => typeof item === "string" ? { entity: item } : item);
   }
@@ -1729,7 +1921,7 @@ var UpdatesCardEditor = class extends i4 {
     const items = this.listOf(group);
     const before = items[index];
     items[index] = tidyEntity(value);
-    this.setEntities(group, items, typedOnly(items[index], before));
+    this.setEntities(group, items, typedText(items[index], before));
   }
   removeEntity(group, index) {
     if (this.openEntity === index) this.openEntity = void 0;
@@ -1783,7 +1975,7 @@ var UpdatesCardEditor = class extends i4 {
   /** The title and the settings below the groups. The forms fill in defaults, which the configuration leaves out. */
   setTop(value) {
     const config = { ...this.config, ...value };
-    this.commit(config, typedOnly({ title: config.title }, { title: this.config.title }));
+    this.commit(config, typedText({ title: config.title }, { title: this.config.title }));
   }
   /** Tidies a configuration and hands it to Home Assistant. */
   commit(value, typed = false) {
@@ -1797,199 +1989,71 @@ var UpdatesCardEditor = class extends i4 {
     if (!config.read_only) delete config.read_only;
     if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
     this.config = config;
-    window.clearTimeout(this.pending);
-    if (typed) this.pending = window.setTimeout(() => this.send(), TYPING_MS);
-    else this.send();
+    this.typing.changed(typed);
   }
   send() {
-    window.clearTimeout(this.pending);
-    this.pending = void 0;
     this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this.config }, bubbles: true, composed: true }));
   }
   text(key) {
     return translate(this.language(), key);
   }
   helper(name) {
-    const key = `editor.${name}_helper`;
-    const helper = translate(this.language(), key);
-    return helper === key ? void 0 : helper;
+    return helperOf((key) => this.text(key), name);
   }
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
   }
 };
-UpdatesCardEditor.styles = i`
-        .section {
-            margin: 16px 0;
-        }
-        .heading {
-            display: flex;
-            justify-content: space-between;
-            font-weight: 500;
-            margin-bottom: 6px;
-        }
-        .heading span,
-        .none {
-            color: var(--secondary-text-color);
-            font-weight: 400;
-        }
-        .item,
-        .entity {
-            display: flex;
-            align-items: center;
-            border-radius: 8px;
-        }
-        .item.open {
-            background: var(--secondary-background-color);
-            border-radius: 8px 8px 0 0;
-        }
-        button {
-            font: inherit;
-            color: inherit;
-            background: none;
-            border: 0;
-            cursor: pointer;
-        }
-        button:disabled {
-            cursor: default;
-            opacity: 0.35;
-        }
-        .pick {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 6px;
-            text-align: left;
-            border-radius: 8px;
-        }
-        .item:not(.open) .pick:hover {
-            background: var(--secondary-background-color);
-        }
-        .icon {
-            flex: none;
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            background: var(--secondary-background-color);
-            color: var(--state-icon-color);
-            --mdc-icon-size: 18px;
-            line-height: 0;
-        }
-        .text {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-        }
-        .text b {
-            font-weight: 500;
-        }
-        .text b,
-        .text small {
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .text small {
-            color: var(--secondary-text-color);
-            font-size: 12px;
-        }
-        .chev,
-        .act {
-            color: var(--secondary-text-color);
-        }
-        .act {
-            flex: none;
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            --mdc-icon-size: 20px;
-        }
-        .act:not(:disabled):hover {
-            background: var(--secondary-background-color);
-            color: var(--primary-text-color);
-        }
-        .item-form {
-            background: var(--secondary-background-color);
-            border-radius: 0 0 8px 8px;
-            padding: 4px 12px 12px;
-            margin-bottom: 6px;
-        }
-        .entities {
-            margin: 12px 0 4px;
-        }
-        .entity .pick {
-            padding: 4px;
-        }
-        .entity.open {
-            background: var(--secondary-background-color);
-            border-radius: 8px 8px 0 0;
-        }
-        .item-form .entity.open,
-        .item-form .entity:not(.open) .pick:hover,
-        .item-form .entity .icon,
-        .item-form .entity-form {
-            background: var(--card-background-color);
-        }
-        .item-form .act:not(:disabled):hover {
-            background: var(--card-background-color);
-        }
-        .entity-form {
-            background: var(--secondary-background-color);
-            border-radius: 0 0 8px 8px;
-            padding: 4px 8px;
-            margin-bottom: 6px;
-        }
-        .kind,
-        .choice {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            --mdc-icon-size: 20px;
-        }
-        .kind {
-            margin: 12px 0;
-            color: var(--secondary-text-color);
-        }
-        .choices {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-top: 6px;
-        }
-        .choice {
-            padding: 10px 12px;
-            text-align: left;
-            border: 1px solid var(--divider-color);
-            border-radius: 8px;
-        }
-        .choice:hover {
-            background: var(--secondary-background-color);
-        }
-        .kind .text small,
-        .choice .text small {
-            white-space: normal;
-        }
-        .add {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            margin-top: 6px;
-            padding: 6px 8px;
-            color: var(--primary-color);
-            border-radius: 8px;
-            --mdc-icon-size: 20px;
-        }
-        .add:hover {
-            background: var(--secondary-background-color);
-        }
-    `;
+UpdatesCardEditor.styles = [
+  editorListStyle,
+  i`
+            .kind,
+            .choice {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                --mdc-icon-size: 20px;
+            }
+            .kind {
+                margin: 12px 0;
+                color: var(--secondary-text-color);
+            }
+            .choices {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin-top: 6px;
+            }
+            .choice {
+                font: inherit;
+                color: inherit;
+                background: none;
+                cursor: pointer;
+                padding: 10px 12px;
+                text-align: left;
+                border: 1px solid var(--divider-color);
+                border-radius: 8px;
+            }
+            .text {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .text b {
+                font-weight: 500;
+            }
+            .text small {
+                color: var(--secondary-text-color);
+                font-size: 12px;
+            }
+            @media (hover: hover) {
+                .choice:hover {
+                    border-color: var(--secondary-text-color);
+                }
+            }
+        `
+];
 __decorateClass([
   n4({ attribute: false })
 ], UpdatesCardEditor.prototype, "hass", 2);

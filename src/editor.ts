@@ -12,6 +12,8 @@ import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
+import { editorList, editorListStyle, editorTools, helperOf, layoutField, Typing, typedOnly } from "./editor-parts";
+import type { ItemRow } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import type { EntityConfig, GroupConfig, UpdatesCardConfig } from "./types";
@@ -34,9 +36,6 @@ const FILTER_KEYS = ["integration", "areas", "exclude_areas", "exclude", "names"
 const TYPED = ["title", "name", "list_attribute", "reason_attribute", "age_attribute", "reported_attribute"];
 
 const KIND_ICONS: Record<GroupKind, string> = { filter: "mdi:filter-outline", list: "mdi:format-list-bulleted" };
-
-/** How long typing pauses before the change goes to Home Assistant. */
-const TYPING_MS = 350;
 
 const empty = (value: unknown) =>
     value === undefined || value === null || String(value).trim() === "" || (Array.isArray(value) && value.length === 0);
@@ -73,15 +72,9 @@ export function withFilters(group: GroupConfig, value: GroupConfig): GroupConfig
     return { ...rest, ...tidy({ ...Object.fromEntries(FILTER_KEYS.map((key) => [key, value[key]])), names }) };
 }
 
-/**
- * Whether the only fields that differ between two versions of an object are text fields typed into, so the change can
- * wait for typing to pause. A choice from a list or a picker goes at once.
- */
-export function typedOnly(after: object | undefined, before: object | undefined): boolean {
-    const a = (after ?? {}) as Record<string, unknown>;
-    const b = (before ?? {}) as Record<string, unknown>;
-    const changed = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((key) => JSON.stringify(a[key]) !== JSON.stringify(b[key]));
-    return changed.length > 0 && changed.every((key) => TYPED.includes(key));
+/** Whether only text fields were typed into, so the change can wait for typing to pause. */
+export function typedText(after: object | undefined, before: object | undefined): boolean {
+    return typedOnly(after, before, TYPED);
 }
 
 @customElement("updates-card-editor")
@@ -94,17 +87,7 @@ export class UpdatesCardEditor extends LitElement {
     @state() private openEntity?: number;
     /** Whether a new group's kind is being chosen. */
     @state() private choosing = false;
-    /** A typed change waiting to go to Home Assistant, so the card isn't rebuilt on every key. */
-    private pending?: number;
-
-    constructor() {
-        super();
-        // Leaving a text field sends what was typed in it, before a click on the dialog's save button lands. An event sent
-        // once the editor has left the page would reach nobody.
-        this.addEventListener("focusout", () => {
-            if (this.pending !== undefined) this.send();
-        });
-    }
+    private typing = new Typing(this, () => this.send());
 
     public setConfig(config: UpdatesCardConfig): void {
         // An older configuration shows in today's shape, and is written so at the first change.
@@ -116,19 +99,7 @@ export class UpdatesCardEditor extends LitElement {
         // The line has no title, and while nothing waits it says so in words, whatever when_quiet says.
         const line = this.config.layout === "line";
         return html`${this.form(
-            [
-                {
-                    name: "layout",
-                    required: true,
-                    selector: {
-                        select: {
-                            mode: "dropdown",
-                            options: LAYOUTS.map((value) => ({ value, label: this.text(`editor.layout_${value}`) })),
-                        },
-                    },
-                },
-                ...(line ? [] : [{ name: "title", selector: { text: {} } }]),
-            ],
+            [layoutField(LAYOUTS, (key) => this.text(key)), ...(line ? [] : [{ name: "title", selector: { text: {} } }])],
             { layout: this.config.layout ?? LAYOUTS[0], title: this.config.title },
             (value) =>
                 this.setTop({
@@ -228,59 +199,55 @@ export class UpdatesCardEditor extends LitElement {
         return html`${label}${this.form(fields, { integration: "", ...group }, (value) => this.setGroup(index, withFilters(group, value)))}`;
     }
 
-    /** The groups, each a row that opens its settings under it. */
+    /** The groups, each a row that opens its settings under it, and the kinds to choose from while one is being added. */
     private groupList(): TemplateResult {
         const groups = this.config.groups ?? [];
-        const row = (group: GroupConfig, index: number) => {
-            const open = this.openGroup === index;
-            return html`<div class="item ${open ? "open" : ""}">
-                    <button class="pick" @click=${() => this.toggleGroup(index)}>
-                        <span class="icon"><ha-icon icon=${KIND_ICONS[groupKind(group)]}></ha-icon></span>
-                        <span class="text"><b>${this.groupName(group, index)}</b><small>${this.groupSummary(index)}</small></span>
-                        <ha-icon class="chev" icon=${open ? "mdi:chevron-down" : "mdi:chevron-right"}></ha-icon>
-                    </button>
-                    ${this.tools(
-                        index,
-                        groups.length,
-                        (by) => this.moveGroup(index, by),
-                        () => this.removeGroup(index),
-                    )}
-                </div>
-                ${
-                    open
-                        ? html`<div class="item-form">
-                              ${this.form([{ name: "group_name", selector: { text: {} } }], { group_name: group.name }, (value) =>
-                                  this.setGroupName(index, value.group_name as string | undefined),
-                              )}
-                              ${this.source(index)}
-                          </div>`
-                        : nothing
-                }`;
-        };
-        return html`<div class="section">
-            <div class="heading">${this.text("editor.groups")}<span>${groups.length}</span></div>
-            ${groups.length ? groups.map(row) : html`<div class="none">${this.text("editor.groups_none")}</div>`}
-            <button class="add" aria-expanded=${this.choosing ? "true" : "false"} @click=${() => (this.choosing = !this.choosing)}>
-                <ha-icon icon=${this.choosing ? "mdi:close" : "mdi:plus"}></ha-icon
-                >${this.text(this.choosing ? "editor.group_cancel" : "editor.group_add")}
-            </button>
-            ${
-                this.choosing
-                    ? html`<div class="choices">
-                          ${(["filter", "list"] as const).map(
-                              (kind) =>
-                                  html`<button class="choice" @click=${() => this.addGroup(kind)}>
-                                      <ha-icon icon=${KIND_ICONS[kind]}></ha-icon>
-                                      <span class="text"
-                                          ><b>${this.text(`editor.kind_${kind}`)}</b
-                                          ><small>${this.text(`editor.kind_${kind}_helper`)}</small></span
-                                      >
-                                  </button>`,
-                          )}
-                      </div>`
-                    : nothing
-            }
-        </div>`;
+        const row = (group: GroupConfig, index: number): ItemRow => ({
+            icon: KIND_ICONS[groupKind(group)],
+            title: this.groupName(group, index),
+            sub: this.groupSummary(index),
+            open: this.openGroup === index,
+            toggle: () => this.toggleGroup(index),
+            tools: editorTools(
+                index,
+                groups.length,
+                this.toolTexts(),
+                (by) => this.moveGroup(index, by),
+                () => this.removeGroup(index),
+            ),
+            form: () =>
+                html`${this.form([{ name: "group_name", selector: { text: {} } }], { group_name: group.name }, (value) =>
+                    this.setGroupName(index, value.group_name as string | undefined),
+                )}
+                ${this.source(index)}`,
+        });
+        const choices = this.choosing
+            ? html`<div class="choices">
+                  ${(["filter", "list"] as const).map(
+                      (kind) =>
+                          html`<button class="choice" @click=${() => this.addGroup(kind)}>
+                              <ha-icon icon=${KIND_ICONS[kind]}></ha-icon>
+                              <span class="text"
+                                  ><b>${this.text(`editor.kind_${kind}`)}</b><small>${this.text(`editor.kind_${kind}_helper`)}</small></span
+                              >
+                          </button>`,
+                  )}
+              </div>`
+            : nothing;
+        return editorList(
+            groups.map(row),
+            {
+                heading: this.text("editor.groups"),
+                none: this.text("editor.groups_none"),
+                add: this.text(this.choosing ? "editor.group_cancel" : "editor.group_add"),
+            },
+            () => (this.choosing = !this.choosing),
+            { adding: this.choosing, after: choices },
+        );
+    }
+
+    private toolTexts() {
+        return { up: this.text("editor.move_up"), down: this.text("editor.move_down"), remove: this.text("editor.remove") };
     }
 
     private groupName(group: GroupConfig, index: number): string {
@@ -304,31 +271,30 @@ export class UpdatesCardEditor extends LitElement {
         return parts.length ? parts.join(" · ") : this.text("editor.summary_all");
     }
 
-    /** A group's listed entities, each a row that opens its settings under it. */
+    /** A group's listed entities, each a row that opens its settings under it. A list's rows are sorted by name, so they have no order to move. */
     private entityList(group: number): TemplateResult {
-        const items = this.listOf(group);
-        const row = (item: EntityConfig, index: number) => {
+        const row = (item: EntityConfig, index: number): ItemRow => {
             const open = this.openEntity === index;
             const state = item.entity ? this.hass?.states[item.entity] : undefined;
             const title = item.name || (state?.attributes.friendly_name as string | undefined) || item.entity;
-            return html`<div class="entity ${open ? "open" : ""}">
-                    <button class="pick" @click=${() => (this.openEntity = open ? undefined : index)}>
-                        <span class="icon"><ha-icon icon=${this.entityIcon(item.entity)}></ha-icon></span>
-                        <span class="text"><b>${title || this.text("editor.entity_new")}</b><small>${item.entity}</small></span>
-                    </button>
-                    <button class="act" title=${this.text("editor.remove")} @click=${() => this.removeEntity(group, index)}>
-                        <ha-icon icon="mdi:delete-outline"></ha-icon>
-                    </button>
-                </div>
-                ${open ? html`<div class="entity-form">${this.entityForm(group, index)}</div>` : nothing}`;
+            return {
+                icon: this.entityIcon(item.entity),
+                title: title || this.text("editor.entity_new"),
+                sub: item.entity,
+                open,
+                toggle: () => (this.openEntity = open ? undefined : index),
+                tools: html`<button class="editor-act" title=${this.text("editor.remove")} @click=${() => this.removeEntity(group, index)}>
+                    <ha-icon icon="mdi:delete-outline"></ha-icon>
+                </button>`,
+                form: () => this.entityForm(group, index),
+            };
         };
-        return html`<div class="entities">
-            <div class="heading">${this.text("editor.entities")}<span>${items.length}</span></div>
-            ${items.length ? items.map(row) : html`<div class="none">${this.text("editor.entities_none")}</div>`}
-            <button class="add" @click=${() => this.addEntity(group)}>
-                <ha-icon icon="mdi:plus"></ha-icon>${this.text("editor.entity_add")}
-            </button>
-        </div>`;
+        return editorList(
+            this.listOf(group).map(row),
+            { heading: this.text("editor.entities"), none: this.text("editor.entities_none"), add: this.text("editor.entity_add") },
+            () => this.addEntity(group),
+            { nested: true },
+        );
     }
 
     private entityIcon(entity: string): string {
@@ -352,19 +318,6 @@ export class UpdatesCardEditor extends LitElement {
         });
     }
 
-    /** Buttons to move a group up or down and to remove it. A list's rows are sorted by name, so its entities have none to move. */
-    private tools(index: number, count: number, move: (by: number) => void, remove: () => void): TemplateResult {
-        return html`<button class="act" title=${this.text("editor.move_up")} ?disabled=${index === 0} @click=${() => move(-1)}>
-                <ha-icon icon="mdi:arrow-up"></ha-icon>
-            </button>
-            <button class="act" title=${this.text("editor.move_down")} ?disabled=${index === count - 1} @click=${() => move(1)}>
-                <ha-icon icon="mdi:arrow-down"></ha-icon>
-            </button>
-            <button class="act" title=${this.text("editor.remove")} @click=${remove}>
-                <ha-icon icon="mdi:delete-outline"></ha-icon>
-            </button>`;
-    }
-
     private listOf(group: number): EntityConfig[] {
         return (this.config.groups?.[group]?.entities ?? []).map((item) => (typeof item === "string" ? { entity: item } : item));
     }
@@ -381,7 +334,7 @@ export class UpdatesCardEditor extends LitElement {
         const items = this.listOf(group);
         const before = items[index];
         items[index] = tidyEntity(value);
-        this.setEntities(group, items, typedOnly(items[index], before));
+        this.setEntities(group, items, typedText(items[index], before));
     }
 
     private removeEntity(group: number, index: number): void {
@@ -443,13 +396,13 @@ export class UpdatesCardEditor extends LitElement {
     /** The title and the settings below the groups. The forms fill in defaults, which the configuration leaves out. */
     private setTop(value: Record<string, unknown>): void {
         const config = { ...this.config, ...value } as UpdatesCardConfig;
-        this.commit(config, typedOnly({ title: config.title }, { title: this.config.title }));
+        this.commit(config, typedText({ title: config.title }, { title: this.config.title }));
     }
 
     /** Tidies a configuration and hands it to Home Assistant. */
     private commit(value: UpdatesCardConfig, typed = false): void {
         const config = { ...value };
-        // An empty title is kept, as it hides the title. Only a title never set is left out.
+        // A cleared title is unset, which brings the default back. A space is kept, as it is the way to have none.
         if (config.title == null) delete config.title;
         for (const key of ["groups", "install_action"] as const) {
             if (empty(config[key])) delete config[key];
@@ -460,15 +413,10 @@ export class UpdatesCardEditor extends LitElement {
         if (!config.read_only) delete config.read_only;
         if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
         this.config = config;
-        // A typed change goes once typing pauses, a click at once, along with anything typed before it.
-        window.clearTimeout(this.pending);
-        if (typed) this.pending = window.setTimeout(() => this.send(), TYPING_MS);
-        else this.send();
+        this.typing.changed(typed);
     }
 
     private send(): void {
-        window.clearTimeout(this.pending);
-        this.pending = undefined;
         this.dispatchEvent(new CustomEvent("config-changed", { detail: { config: this.config }, bubbles: true, composed: true }));
     }
 
@@ -477,187 +425,63 @@ export class UpdatesCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        const key = `editor.${name}_helper`;
-        const helper = translate(this.language(), key);
-        return helper === key ? undefined : helper;
+        return helperOf((key) => this.text(key), name);
     }
 
     private language(): string {
         return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
     }
 
-    static styles = css`
-        .section {
-            margin: 16px 0;
-        }
-        .heading {
-            display: flex;
-            justify-content: space-between;
-            font-weight: 500;
-            margin-bottom: 6px;
-        }
-        .heading span,
-        .none {
-            color: var(--secondary-text-color);
-            font-weight: 400;
-        }
-        .item,
-        .entity {
-            display: flex;
-            align-items: center;
-            border-radius: 8px;
-        }
-        .item.open {
-            background: var(--secondary-background-color);
-            border-radius: 8px 8px 0 0;
-        }
-        button {
-            font: inherit;
-            color: inherit;
-            background: none;
-            border: 0;
-            cursor: pointer;
-        }
-        button:disabled {
-            cursor: default;
-            opacity: 0.35;
-        }
-        .pick {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            padding: 6px;
-            text-align: left;
-            border-radius: 8px;
-        }
-        .item:not(.open) .pick:hover {
-            background: var(--secondary-background-color);
-        }
-        .icon {
-            flex: none;
-            width: 32px;
-            height: 32px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            background: var(--secondary-background-color);
-            color: var(--state-icon-color);
-            --mdc-icon-size: 18px;
-            line-height: 0;
-        }
-        .text {
-            flex: 1;
-            min-width: 0;
-            display: flex;
-            flex-direction: column;
-        }
-        .text b {
-            font-weight: 500;
-        }
-        .text b,
-        .text small {
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-        }
-        .text small {
-            color: var(--secondary-text-color);
-            font-size: 12px;
-        }
-        .chev,
-        .act {
-            color: var(--secondary-text-color);
-        }
-        .act {
-            flex: none;
-            width: 36px;
-            height: 36px;
-            border-radius: 50%;
-            display: grid;
-            place-items: center;
-            --mdc-icon-size: 20px;
-        }
-        .act:not(:disabled):hover {
-            background: var(--secondary-background-color);
-            color: var(--primary-text-color);
-        }
-        .item-form {
-            background: var(--secondary-background-color);
-            border-radius: 0 0 8px 8px;
-            padding: 4px 12px 12px;
-            margin-bottom: 6px;
-        }
-        .entities {
-            margin: 12px 0 4px;
-        }
-        .entity .pick {
-            padding: 4px;
-        }
-        .entity.open {
-            background: var(--secondary-background-color);
-            border-radius: 8px 8px 0 0;
-        }
-        .item-form .entity.open,
-        .item-form .entity:not(.open) .pick:hover,
-        .item-form .entity .icon,
-        .item-form .entity-form {
-            background: var(--card-background-color);
-        }
-        .item-form .act:not(:disabled):hover {
-            background: var(--card-background-color);
-        }
-        .entity-form {
-            background: var(--secondary-background-color);
-            border-radius: 0 0 8px 8px;
-            padding: 4px 8px;
-            margin-bottom: 6px;
-        }
-        .kind,
-        .choice {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            --mdc-icon-size: 20px;
-        }
-        .kind {
-            margin: 12px 0;
-            color: var(--secondary-text-color);
-        }
-        .choices {
-            display: flex;
-            flex-direction: column;
-            gap: 6px;
-            margin-top: 6px;
-        }
-        .choice {
-            padding: 10px 12px;
-            text-align: left;
-            border: 1px solid var(--divider-color);
-            border-radius: 8px;
-        }
-        .choice:hover {
-            background: var(--secondary-background-color);
-        }
-        .kind .text small,
-        .choice .text small {
-            white-space: normal;
-        }
-        .add {
-            display: flex;
-            align-items: center;
-            gap: 6px;
-            margin-top: 6px;
-            padding: 6px 8px;
-            color: var(--primary-color);
-            border-radius: 8px;
-            --mdc-icon-size: 20px;
-        }
-        .add:hover {
-            background: var(--secondary-background-color);
-        }
-    `;
+    static styles = [
+        editorListStyle,
+        css`
+            .kind,
+            .choice {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                --mdc-icon-size: 20px;
+            }
+            .kind {
+                margin: 12px 0;
+                color: var(--secondary-text-color);
+            }
+            .choices {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin-top: 6px;
+            }
+            .choice {
+                font: inherit;
+                color: inherit;
+                background: none;
+                cursor: pointer;
+                padding: 10px 12px;
+                text-align: left;
+                border: 1px solid var(--divider-color);
+                border-radius: 8px;
+            }
+            .text {
+                flex: 1;
+                min-width: 0;
+                display: flex;
+                flex-direction: column;
+            }
+            .text b {
+                font-weight: 500;
+            }
+            .text small {
+                color: var(--secondary-text-color);
+                font-size: 12px;
+            }
+            @media (hover: hover) {
+                .choice:hover {
+                    border-color: var(--secondary-text-color);
+                }
+            }
+        `,
+    ];
 }
 
 declare global {

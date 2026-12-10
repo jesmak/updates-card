@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { UpdatesCardEditor, groupKind, tidyEntity, typedOnly, withFilters } from "../src/editor";
+import { UpdatesCardEditor, groupKind, tidyEntity, typedText, withFilters } from "../src/editor";
 import type { UpdatesCardConfig } from "../src/types";
 import { fakeHass } from "./fixtures";
 
@@ -67,42 +67,42 @@ describe("the group list", () => {
 
     it("adds a group of the kind chosen, a list with an entity to pick", async () => {
         const { element, click, sent } = await editor({});
-        await click(".add");
+        await click(".editor-add");
         await click(".choice", 1);
         expect(sent()).toEqual([{ entities: [{ entity: "" }] }]);
         expect(element.shadowRoot!.querySelectorAll(".choice")).toHaveLength(0);
-        expect(element.shadowRoot!.querySelectorAll(".entity.open")).toHaveLength(1);
+        expect(element.shadowRoot!.querySelectorAll(".nested .editor-item.open")).toHaveLength(1);
     });
 
     it("keeps a list emptied of its entities a list", async () => {
         const { click, sent } = await editor({ groups: [{ name: "Network", entities: ["update.a"] }] });
-        await click(".item .pick");
-        await click(".entity .act");
+        await click(".editor-list:not(.nested) > .editor-item .editor-pick");
+        await click(".nested .editor-act");
         expect(sent()).toEqual([{ name: "Network", entities: [] }]);
     });
 
     it("keeps the open group open as groups before it move and go", async () => {
         const { element, click, sent } = await editor({ groups: [{ name: "A" }, { name: "B", integration: "esphome" }] });
-        const open = () => element.shadowRoot!.querySelector(".item.open b")?.textContent;
-        await click(".item .pick", 1);
+        const open = () => element.shadowRoot!.querySelector(".editor-list:not(.nested) > .editor-item.open b")?.textContent;
+        await click(".editor-list:not(.nested) > .editor-item .editor-pick", 1);
         // The first group's arrow down.
-        await click(".item:not(.open) .act", 1);
+        await click(".editor-list:not(.nested) > .editor-item:not(.open) .editor-act", 1);
         expect(sent()!.map((group) => group.name)).toEqual(["B", "A"]);
         expect(open()).toBe("B");
-        await click(".item.open .act", 2);
+        await click(".editor-list:not(.nested) > .editor-item.open .editor-act", 2);
         expect(sent()).toEqual([{ name: "A" }]);
         expect(open()).toBeUndefined();
     });
 
     it("keeps the open group open when a group before it is removed", async () => {
         const { element, click, sent } = await editor({ groups: [{ name: "A" }, { name: "B", integration: "esphome" }] });
-        await click(".item .pick", 1);
+        await click(".editor-list:not(.nested) > .editor-item .editor-pick", 1);
         // The first group's remove button, the last of its actions.
-        const acts = element.shadowRoot!.querySelectorAll(".item:not(.open) .act");
+        const acts = element.shadowRoot!.querySelectorAll(".editor-list:not(.nested) > .editor-item:not(.open) .editor-act");
         (acts[acts.length - 1] as HTMLElement).click();
         await element.updateComplete;
         expect(sent()!.map((group) => group.name)).toEqual(["B"]);
-        expect(element.shadowRoot!.querySelector(".item.open b")?.textContent).toBe("B");
+        expect(element.shadowRoot!.querySelector(".editor-list:not(.nested) > .editor-item.open b")?.textContent).toBe("B");
     });
 });
 
@@ -178,11 +178,11 @@ describe("sending", () => {
         );
         document.body.append(element);
         await element.updateComplete;
-        element.shadowRoot!.querySelector<HTMLElement>(".item .pick")!.click();
+        element.shadowRoot!.querySelector<HTMLElement>(".editor-list:not(.nested) > .editor-item .editor-pick")!.click();
         await element.updateComplete;
         vi.useFakeTimers();
         element
-            .shadowRoot!.querySelector(".item-form ha-form")!
+            .shadowRoot!.querySelector(".editor-item-form ha-form")!
             .dispatchEvent(new CustomEvent("value-changed", { detail: { value: { group_name: "AB" } } }));
         return { element, sent: () => sent.map((config) => config.groups?.map((group) => group.name)) };
     }
@@ -205,7 +205,7 @@ describe("sending", () => {
 
     it("goes with a choice made meanwhile, once", async () => {
         const { element, sent } = await typing();
-        element.shadowRoot!.querySelector<HTMLElement>(".add")!.click();
+        element.shadowRoot!.querySelector<HTMLElement>(".editor-add")!.click();
         await element.updateComplete;
         element.shadowRoot!.querySelector<HTMLElement>(".choice")!.click();
         expect(sent()).toEqual([["AB", undefined]]);
@@ -214,11 +214,11 @@ describe("sending", () => {
     });
 });
 
-describe("typedOnly", () => {
+describe("typedText", () => {
     it("lets only a change of text fields wait for typing to pause", () => {
-        expect(typedOnly({ entity: "sensor.a", name: "We" }, { entity: "sensor.a", name: "W" })).toBe(true);
-        expect(typedOnly({ entity: "sensor.b" }, { entity: "sensor.a" })).toBe(false);
-        expect(typedOnly({ entity: "sensor.a", age_days: 3 }, { entity: "sensor.a" })).toBe(false);
-        expect(typedOnly({ title: "Up" }, { title: "Up" })).toBe(false);
+        expect(typedText({ entity: "sensor.a", name: "We" }, { entity: "sensor.a", name: "W" })).toBe(true);
+        expect(typedText({ entity: "sensor.b" }, { entity: "sensor.a" })).toBe(false);
+        expect(typedText({ entity: "sensor.a", age_days: 3 }, { entity: "sensor.a" })).toBe(false);
+        expect(typedText({ title: "Up" }, { title: "Up" })).toBe(false);
     });
 });
