@@ -149,8 +149,9 @@ describe("the layout and read only", () => {
         await element.updateComplete;
         const forms = [...element.shadowRoot!.querySelectorAll("ha-form")] as unknown as (HTMLElement & { schema: { name: string }[] })[];
         const fields = forms.flatMap((form) => form.schema.map((entry) => entry.name));
-        expect(fields).toEqual(expect.arrayContaining(["layout", "install_action", "read_only"]));
-        expect(fields.filter((name) => ["title", "when_quiet", "list_rows"].includes(name))).toEqual([]);
+        expect(fields).toEqual(expect.arrayContaining(["layout", "read_only"]));
+        // Read only, the card has no button that updates everything, so no action for it either.
+        expect(fields.filter((name) => ["title", "when_quiet", "list_rows", "install_action"].includes(name))).toEqual([]);
 
         const last = forms[forms.length - 1];
         last.dispatchEvent(
