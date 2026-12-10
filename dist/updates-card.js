@@ -925,6 +925,9 @@ function dropdown(name, values, text) {
 function layoutField(layouts, text) {
   return dropdown("layout", layouts, text);
 }
+function listRowsField(held) {
+  return held ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, step: 1, mode: "box" } } }];
+}
 var TYPING_MS = 350;
 function typedOnly(after, before, texts) {
   const a3 = after ?? {};
@@ -1191,6 +1194,7 @@ var en_default = {
     read_only: "Read only",
     read_only_helper: "The card gets no buttons. Meant for a static dashboard, such as a kiosk screen without touch.",
     title: "Title",
+    title_helper: "Left empty, the title shown is Updates. If a space is set as its content, the title is hidden.",
     kind_filter: "Automatic",
     kind_filter_helper: "Updates by integration and area. New entities appear on the card by themselves.",
     kind_list: "Chosen entities",
@@ -1245,7 +1249,7 @@ var en_default = {
     install_action: "Update all",
     install_action_helper: "What the Update all button does, such as a script that updates one device after another. Without it, there is no such button.",
     list_rows: "Greatest height of the list, in rows",
-    list_rows_helper: "The rows are those of a sections view. Meant for a card whose height adjusts by itself. With this you can limit how tall the card gets.",
+    list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls.",
     when_quiet: "When nothing is waiting",
     when_quiet_groups: "A row for each group",
     when_quiet_tiles: "Tiles of what there is",
@@ -1312,6 +1316,7 @@ var fi_default = {
     read_only: "Vain luku",
     read_only_helper: "Kortille ei lis\xE4t\xE4 painikkeita. Tarkoitettu staattiselle kojelaudalle, esim. kioskin\xE4yt\xF6lle, joka ei tue kosketusta.",
     title: "Otsikko",
+    title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n P\xE4ivitykset. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan.",
     kind_filter: "Automaattinen",
     kind_filter_helper: "P\xE4ivitykset integraation ja alueen mukaan. Uudet entiteetit ilmestyv\xE4t kortille automaattisesti.",
     kind_list: "Valitut entiteetit",
@@ -1366,7 +1371,7 @@ var fi_default = {
     install_action: "P\xE4ivit\xE4 kaikki",
     install_action_helper: "Mit\xE4 P\xE4ivit\xE4 kaikki -painike tekee, esimerkiksi skripti, joka p\xE4ivitt\xE4\xE4 laitteet yksi kerrallaan. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, P\xE4ivit\xE4 kaikki -painiketta ei n\xE4ytet\xE4.",
     list_rows: "Listan suurin korkeus rivein\xE4",
-    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivik\xE4sitett\xE4. Tarkoitettu k\xE4ytett\xE4v\xE4ksi, kun kortin korkeus s\xE4\xE4tyy automaattisesti. T\xE4ll\xE4 asetuksella voit rajoittaa kortin enimm\xE4iskorkeutta.",
+    list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii.",
     when_quiet: "Kun mik\xE4\xE4n ei odota",
     when_quiet_groups: "Rivi jokaiselle ryhm\xE4lle",
     when_quiet_tiles: "Laatat siit\xE4, mit\xE4 on",
@@ -1717,22 +1722,11 @@ var UpdatesCardEditor = class extends i4 {
         ${this.groupList()}
         ${this.form(
       [
-        { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-        ...line ? [] : [
-          {
-            name: "when_quiet",
-            required: true,
-            selector: {
-              select: {
-                mode: "dropdown",
-                options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) }))
-              }
-            }
-          }
-        ],
-        // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-        ...line || heightStyle(this.config, "grid") ? [] : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }],
-        { name: "read_only", selector: { boolean: {} } }
+        ...line ? [] : [dropdown("when_quiet", WHEN_QUIET, (key) => this.text(key))],
+        ...line ? [] : listRowsField(heightStyle(this.config, "grid") !== ""),
+        { name: "read_only", selector: { boolean: {} } },
+        // A card with no buttons has nothing to update everything with.
+        ...this.config.read_only ? [] : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]
       ],
       {
         ...this.config,

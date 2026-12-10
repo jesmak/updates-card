@@ -12,7 +12,17 @@ import { DEFAULT_LIST_ROWS, heightStyle } from "./list-size";
 import type { TemplateResult } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { editorList, editorListStyle, editorTools, helperOf, layoutField, Typing, typedOnly } from "./editor-parts";
+import {
+    dropdown,
+    editorList,
+    editorListStyle,
+    editorTools,
+    helperOf,
+    layoutField,
+    listRowsField,
+    Typing,
+    typedOnly,
+} from "./editor-parts";
 import type { ItemRow } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
@@ -110,26 +120,13 @@ export class UpdatesCardEditor extends LitElement {
         ${this.groupList()}
         ${this.form(
             [
-                { name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } },
-                ...(line
-                    ? []
-                    : [
-                          {
-                              name: "when_quiet",
-                              required: true,
-                              selector: {
-                                  select: {
-                                      mode: "dropdown",
-                                      options: WHEN_QUIET.map((value) => ({ value, label: this.text(`editor.when_quiet_${value}`) })),
-                                  },
-                              },
-                          },
-                      ]),
-                // Held to a height, by the layout tab's rows or its own, the card gives its list the room there is.
-                ...(line || heightStyle(this.config, "grid")
-                    ? []
-                    : [{ name: "list_rows", selector: { number: { min: 1, max: 20, mode: "box" } } }]),
+                ...(line ? [] : [dropdown("when_quiet", WHEN_QUIET, (key) => this.text(key))]),
+                ...(line ? [] : listRowsField(heightStyle(this.config, "grid") !== "")),
                 { name: "read_only", selector: { boolean: {} } },
+                // A card with no buttons has nothing to update everything with.
+                ...(this.config.read_only
+                    ? []
+                    : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]),
             ],
             {
                 ...this.config,
