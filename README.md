@@ -169,6 +169,10 @@ entity shares its device with another entity of the group, its row takes the ent
 sensor's row is named after its device. A listed entity's `name`, or a name in the `names` of a group of filters, wins
 over all of these.
 
+**Entities not found.** When an entity listed in `entities` doesn't exist, as after it has been renamed, its group has a
+line counting those not found, with their IDs behind its info button. With `when_quiet: line` or `tiles` there is one
+such line for the whole card. In the line layout they are counted in the rest, with their IDs as the tooltip.
+
 **A device that isn't there.** The card lists update entities, and Home Assistant creates a new ESPHome device's update
 entity disabled. Such a device shows once its update entity is enabled in the device's settings.
 

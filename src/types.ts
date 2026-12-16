@@ -134,6 +134,8 @@ export interface Group {
     rows: Row[];
     /** Every entity the group holds, a problem sensor that is off and so has no row included, for the card to watch. */
     entities: string[];
+    /** The entities its list names that don't exist, or that the card has no row for. */
+    missing: string[];
 }
 
 export type WhenQuiet = "groups" | "tiles" | "line";

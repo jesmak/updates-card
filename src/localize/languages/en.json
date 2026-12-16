@@ -22,6 +22,7 @@
         "all_updated": "All updated",
         "current_count": "{n} up to date",
         "unreachable_count": "{n} unreachable",
+        "missing_count": "{n} not found",
         "reported": "reported {time}",
         "show": "Show",
         "hide": "Hide",
