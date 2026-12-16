@@ -157,6 +157,50 @@ describe("updates-card", () => {
         });
     });
 
+    describe("the refresh button", () => {
+        const REFRESH = { action: "perform-action", perform_action: "script.check_devices" };
+        const withScript = (state: string, devices: Partial<Fake>) => {
+            const hass = home(devices);
+            hass.states[REFRESH.perform_action] = { entity_id: REFRESH.perform_action, state, last_changed: "", attributes: {} };
+            return hass;
+        };
+
+        it.each([
+            ["waiting, full", WAITING, "full"],
+            ["waiting, line", WAITING, "line"],
+            ["quiet, full", { installed: "2026.2.0" }, "full"],
+            ["quiet, line", { installed: "2026.2.0" }, "line"],
+            ["out of reach, line", { state: "unavailable" }, "line"],
+        ] as [string, Partial<Fake>, "full" | "line"][])("is there with updates %s, and runs its action", async (_name, state, layout) => {
+            const element = await card(withScript("off", state), { ...CONFIG, layout, refresh_action: REFRESH });
+            const actions: unknown[] = [];
+            element.addEventListener("hass-action", (event) => actions.push((event as CustomEvent).detail.config.tap_action));
+            (one(element, ".refresh") as HTMLButtonElement).click();
+            expect(actions).toEqual([REFRESH]);
+        });
+
+        it("turns and rests while its script runs, following the script's state alone", async () => {
+            const element = await card(withScript("off", WAITING), { ...CONFIG, refresh_action: REFRESH });
+            const button = () => one(element, ".refresh") as HTMLButtonElement;
+            expect([button().disabled, button().title]).toEqual([false, "Check for updates"]);
+            const states = { ...element.hass!.states };
+            states[REFRESH.perform_action] = { ...states[REFRESH.perform_action]!, state: "on" };
+            element.hass = { ...element.hass!, states };
+            await element.updateComplete;
+            expect([button().disabled, button().title]).toEqual([true, "Checking for updates"]);
+            expect(button().querySelector("ha-icon")?.className).toBe("spin");
+        });
+
+        it.each([
+            ["without an action", {}],
+            ["with the action that does nothing", { refresh_action: { action: "none" } }],
+            ["on a read-only card", { refresh_action: REFRESH, read_only: true }],
+        ])("isn't there %s", async (_name, config) => {
+            const element = await card(withScript("off", WAITING), { ...CONFIG, ...config });
+            expect(one(element, ".refresh")).toBeNull();
+        });
+    });
+
     it("opens the rows up to date from the switch at the bottom, a group with nothing waiting whole", async () => {
         const element = await card(home({ installed: "2026.2.0" }, undefined, { 0: WAITING }));
         expect(all(element, ".grp-h").map(text)).toEqual(["House1"]);

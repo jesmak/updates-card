@@ -59,6 +59,8 @@ Every option can be set in the card's visual editor, except the three [set in YA
 | `icon_color`     | boolean | Whether the icon takes the colour of the card's state                                                                                                                                                                           | `true`                                    |
 | `groups`         | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                           |
 | `install_action` | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                           |
+| `queue_entity`   | string  | A sensor that keeps track of a run, which the card then shows instead of following the script ([A queue sensor](#a-queue-sensor))                                                                                               |                                           |
+| `refresh_action` | action  | What the refresh button in the header does, such as a script that reads the versions again ([What it shows](#what-it-shows)). Its icon turns while the script runs. Without it, there is no such button                         |                                           |
 | `when_quiet`     | string  | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                                  |
 | `list_rows`      | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                       |
 
@@ -150,6 +152,23 @@ row opens its details.
 the rows' buttons, counts what it has updated, and offers **Stop**, which asks first and then turns the script off. The
 count covers every waiting row the card can install, so a script that leaves some of them out ends short of the total.
 
+The card follows the script only while the page is open, and can't tell which rows the script takes or which of them
+failed. With a [queue sensor](#a-queue-sensor) in `queue_entity` it can.
+
+**Checking for updates.** Some update entities hear of a new version only now and then, such as once a day. With
+`refresh_action` the header has a button that makes them check now, whether anything is waiting or not. It runs any
+action. When that is a script, the button's icon turns and the button rests until the script ends, so a script that waits for
+the new versions shows how long the check takes. The entities an integration polls can be asked directly:
+
+```yaml
+refresh_action:
+  action: perform-action
+  perform_action: homeassistant.update_entity
+  data:
+    entity_id:
+      - update.living_room_lamp
+```
+
 **Unreachable devices.** An update entity counts as unreachable when it is unavailable, or when each of its device's
 other entities is unavailable or is a connection sensor that is off. Such rows go on a line of their own at the end of
 their group, and don't count as waiting. The status line counts them instead. ESPHome, for one, keeps a sleeping device's update
@@ -189,7 +208,7 @@ there are and the version they share, and otherwise what is out of reach, the ve
 how far a run is. Where
 the words don't fit, the rest becomes icons with their counts, and on the narrowest card it is left out. The header's
 button is at the end, Update all or Stop, as on the full card, and only its icon when its text would cut the status
-short. `when_quiet` and `list_rows` are not read, and the editor leaves them out.
+short. The refresh button, when there is one, is before it. `when_quiet` and `list_rows` are not read, and the editor leaves them out.
 
 ## Sizes
 
@@ -245,6 +264,104 @@ groups:
 install_action:
   action: perform-action
   perform_action: script.update_esphome_devices
+```
+
+### A queue sensor
+
+A sensor that remembers the run, so that the card shows the same run on every screen and after a reload, counts only the
+devices the script takes, and keeps a failed one marked until the next run. Set it as the card's `queue_entity`. While
+the sensor is missing or unavailable, the card follows the script.
+
+The sensor's state is `running` during a run, and anything else between runs. Its attribute `items` lists the run's update
+entities in order, each with:
+
+| Key         | Description                                                                                                |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| `entity_id` | The update entity                                                                                          |
+| `status`    | `queued`, `running`, `done` or `failed`. With any other, such as `not_run`, the row shows as if not queued |
+| `from`      | The version installed when the run started                                                                 |
+| `to`        | The version it is being updated to                                                                         |
+| `error`     | Optional, why it failed. Without it, the card says that the version didn't change                          |
+
+This template sensor gathers them from two events the script fires. A script that is stopped can't tell so itself, so the
+sensor also watches it turn off, and Home Assistant start. Its state comes from the list, not from the trigger, as Home
+Assistant may handle the script turning off before the script's last event.
+
+```yaml
+template:
+  - triggers:
+      - trigger: event
+        event_type: update_queue_started
+        id: started
+      - trigger: event
+        event_type: update_queue_progress
+        id: progress
+      - trigger: state
+        entity_id: script.update_esphome_devices
+        from: "on"
+        id: ended
+      - trigger: homeassistant
+        event: start
+        id: ended
+    variables:
+      queue: >-
+        {% set ns = namespace(items=[]) %}
+        {% if trigger.id == 'started' %}
+          {% set ns.items = trigger.event.data['items'] %}
+        {% else %}
+          {% for item in state_attr('sensor.update_queue', 'items') or [] %}
+            {% if trigger.id == 'ended' and item.status in ['queued', 'running'] %}
+              {% set item = dict(item, status='not_run') %}
+            {% elif trigger.id == 'progress' and item.entity_id == trigger.event.data.entity_id %}
+              {% set item = dict(item, status=trigger.event.data.status) %}
+            {% endif %}
+            {% set ns.items = ns.items + [item] %}
+          {% endfor %}
+        {% endif %}
+        {{ ns.items }}
+    sensor:
+      - name: Update queue
+        unique_id: update_queue
+        state: "{{ 'running' if queue | selectattr('status', 'in', ['queued', 'running']) | list else 'idle' }}"
+        attributes:
+          items: "{{ queue }}"
+```
+
+The script goes on past a device that fails, and gives each one two minutes to come back on its new version. ESPHome holds
+an install until its device is online, however long that takes, so leave out devices that sleep.
+
+```yaml
+script:
+  update_esphome_devices:
+    sequence:
+      - variables:
+          queue: >-
+            {% set ns = namespace(items=[]) %}
+            {% for id in integration_entities('esphome') | select('match', '^update\\.') | select('is_state', 'on') %}
+              {% set ns.items = ns.items + [{'entity_id': id, 'status': 'queued',
+                'from': state_attr(id, 'installed_version'), 'to': state_attr(id, 'latest_version')}] %}
+            {% endfor %}
+            {{ ns.items }}
+      - event: update_queue_started
+        event_data:
+          items: "{{ queue }}"
+      - repeat:
+          for_each: "{{ queue }}"
+          sequence:
+            - event: update_queue_progress
+              event_data:
+                entity_id: "{{ repeat.item.entity_id }}"
+                status: running
+            - action: update.install
+              target:
+                entity_id: "{{ repeat.item.entity_id }}"
+              continue_on_error: true
+            - wait_template: "{{ is_state(repeat.item.entity_id, 'off') }}"
+              timeout: "00:02:00"
+            - event: update_queue_progress
+              event_data:
+                entity_id: "{{ repeat.item.entity_id }}"
+                status: "{{ 'done' if wait.completed else 'failed' }}"
 ```
 
 ### Everything Home Assistant itself and the Marketplace update

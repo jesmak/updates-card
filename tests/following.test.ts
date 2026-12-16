@@ -584,3 +584,116 @@ describe("the line", () => {
         expect(one(element, ".hd-icon.failed")).not.toBeNull();
     });
 });
+
+describe("a run kept by a queue sensor", () => {
+    const QUEUE = "sensor.update_queue";
+    const QUEUED = { ...CONFIG, queue_entity: QUEUE } as UpdatesCardConfig;
+    const START = Date.parse("2026-10-22T12:00:00Z");
+    type Statuses = Partial<Record<string, string>>;
+
+    /** The devices with the queue sensor beside them, its items in the order given. */
+    function queued(step: Step, state: "running" | "idle", statuses: Statuses, title?: string) {
+        const hass = hassOf(step, state === "running" ? "on" : "off", title);
+        const items = Object.entries(statuses).map(([name, status]) => ({
+            entity_id: `update.${name.toLowerCase()}`,
+            status,
+            from: "1.0",
+            to: "2.0",
+        }));
+        hass.states[QUEUE] = { entity_id: QUEUE, state, last_changed: new Date(START).toISOString(), attributes: { items } };
+        return hass;
+    }
+
+    async function open(hass: HomeAssistant): Promise<UpdatesCard> {
+        const element = document.createElement("updates-card");
+        element.setConfig(QUEUED);
+        element.hass = hass;
+        document.body.append(element);
+        await element.updateComplete;
+        return element;
+    }
+
+    const segments = (element: UpdatesCard) => all(element, ".seg").map((s) => s.className.replace("seg", "").trim());
+
+    it("shows the whole run on a page opened in the middle of it", async () => {
+        const element = await open(
+            queued({ Alpha: DONE, Gamma: { in_progress: true } }, "running", { Alpha: "done", Beta: "failed", Gamma: "running" }),
+        );
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Gamma · 1/3 done");
+        expect(segments(element)).toEqual(["done", "failed", "running"]);
+        expect(["Alpha", "Beta", "Gamma"].map((n) => rowEnd(element, n))).toEqual(["Updated", "Failed", "Updating"]);
+        expect(rowVersions(element, "Alpha")).toBe("1.0 → 2.0");
+    });
+
+    it("counts only the rows the script took", async () => {
+        const element = await open(queued({}, "running", { Alpha: "running", Beta: "queued" }));
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 0/2 done");
+        expect(rowEnd(element, "Gamma")).toBe("");
+    });
+
+    it("keeps a failed row failed after the run, with its button back, until its update goes in", async () => {
+        const after = { Alpha: "done", Beta: "failed", Gamma: "not_run" };
+        const element = await open(queued({ Alpha: DONE }, "idle", after));
+        await wait(element, DONE_KEEP + 10_000);
+        expect(rowEnd(element, "Alpha")).toBeUndefined();
+        expect([rowEnd(element, "Beta"), rowEnd(element, "Gamma")]).toEqual(["button", "button"]);
+        expect(text(one(element, ".hd-sub"))).toBe("Beta wasn't updated");
+        expect(text(one(element, ".errline"))).toBe("The update ended, but the version is still 1.0");
+
+        await set(element, queued({ Alpha: DONE, Beta: DONE }, "idle", after));
+        expect(text(one(element, ".hd-sub"))).toBe("1 waiting for an update");
+        expect(one(element, ".errline")).toBeNull();
+    });
+
+    it("shows a failed row's own new install in place of the run's failure", async () => {
+        const hass = queued({}, "idle", { Alpha: "failed" });
+        hass.callService = () => new Promise(() => undefined);
+        const element = await open(hass);
+        await press(element, "Alpha");
+        expect(rowEnd(element, "Alpha")).toBe("Updating");
+        expect(one(element, ".errline")).toBeNull();
+    });
+
+    it("counts a device that came back on its new version after its time ran out as done", async () => {
+        const element = await open(queued({ Alpha: DONE }, "running", { Alpha: "failed", Beta: "running" }));
+        expect(rowEnd(element, "Alpha")).toBe("Updated");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Beta · 1/2 done");
+    });
+
+    it("lets go of such a device a while after the run, with nothing else changing", async () => {
+        vi.setSystemTime(START);
+        const element = await open(queued({ Alpha: DONE, Beta: DONE, Gamma: DONE }, "idle", { Alpha: "failed" }));
+        expect(rowEnd(element, "Alpha")).toBe("Updated");
+        await wait(element, DONE_KEEP + 10_000);
+        expect(rowEnd(element, "Alpha")).toBeUndefined();
+    });
+
+    it("drops a failure whose update was skipped", async () => {
+        const element = await open(queued({ Alpha: { state: "off" } }, "idle", { Alpha: "failed" }));
+        expect(rowEnd(element, "Alpha")).toBeUndefined();
+        expect(text(one(element, ".hd-sub"))).toBe("2 waiting for an update");
+    });
+
+    it("keeps a rebooting device in its bunch", async () => {
+        const statuses = { Alpha: "running", Beta: "queued", Gamma: "queued" };
+        const element = await open(queued({}, "running", statuses, "Firmware"));
+        await set(element, queued({ Alpha: { state: "unavailable" } }, "running", statuses, "Firmware"));
+        expect(all(element, ".sum").map((s) => text(s.querySelector(".name")))).toEqual(["Firmware3"]);
+        expect(one(element, ".off-line")).toBeNull();
+    });
+
+    it("follows the script while the sensor is missing", async () => {
+        const element = await open(hassOf({}, "on"));
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3 done");
+    });
+
+    it("reads a sensor with no run yet, or with items it can't read, as an empty queue", async () => {
+        const hass = queued({}, "idle", { Alpha: "strange" });
+        (hass.states[QUEUE]!.attributes.items as unknown[]).push(null, "update.beta", { status: "failed" });
+        const element = await open(hass);
+        expect(text(one(element, ".hd-sub"))).toBe("3 waiting for an update");
+        hass.states[QUEUE] = { entity_id: QUEUE, state: "unknown", last_changed: "", attributes: {} };
+        await set(element, { ...hass });
+        expect(text(one(element, ".hd-sub"))).toBe("3 waiting for an update");
+    });
+});

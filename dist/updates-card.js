@@ -1167,6 +1167,8 @@ var en_default = {
     install: "Update {name}",
     update_all: "Update all",
     update_all_running: "Updating all",
+    refresh: "Check for updates",
+    refreshing: "Checking for updates",
     stop: "Stop",
     stop_confirm: "Stop updating? The update running now may still finish.",
     updating: "Updating {name}",
@@ -1258,6 +1260,10 @@ var en_default = {
     names_name: "Name",
     install_action: "Update all",
     install_action_helper: "What the Update all button does, such as a script that updates one device after another. Without it, there is no such button.",
+    queue_entity: "Update queue sensor",
+    queue_entity_helper: "A sensor that keeps track of how the update queue progresses. With it the card remembers its state even when the page is reloaded. The README describes the sensor's format.",
+    refresh_action: "Check for updates",
+    refresh_action_helper: "What the refresh button in the header does, such as a script that reads the devices' versions again. Without it, there is no such button.",
     list_rows: "Greatest height of the list, in rows",
     list_rows_helper: "Rows mean the rows of a sections view. A list longer than this scrolls.",
     when_quiet: "When nothing is waiting",
@@ -1299,6 +1305,8 @@ var fi_default = {
     install: "P\xE4ivit\xE4 {name}",
     update_all: "P\xE4ivit\xE4 kaikki",
     update_all_running: "P\xE4ivitet\xE4\xE4n kaikkia",
+    refresh: "Tarkista p\xE4ivitykset",
+    refreshing: "Tarkistetaan p\xE4ivityksi\xE4",
     stop: "Pys\xE4yt\xE4",
     stop_confirm: "Pys\xE4ytet\xE4\xE4nk\xF6 p\xE4ivitys? Juuri meneill\xE4\xE4n oleva p\xE4ivitys voi viel\xE4 ajautua loppuun.",
     updating: "P\xE4ivitet\xE4\xE4n {name}",
@@ -1390,6 +1398,10 @@ var fi_default = {
     names_name: "Nimi",
     install_action: "P\xE4ivit\xE4 kaikki",
     install_action_helper: "Mit\xE4 P\xE4ivit\xE4 kaikki -painike tekee, esimerkiksi skripti, joka p\xE4ivitt\xE4\xE4 laitteet yksi kerrallaan. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, P\xE4ivit\xE4 kaikki -painiketta ei n\xE4ytet\xE4.",
+    queue_entity: "P\xE4ivitysjonon anturi",
+    queue_entity_helper: "Anturi, joka pit\xE4\xE4 kirjaa siit\xE4, miten p\xE4ivitysjono etenee. Sen avulla kortti muistaa tilansa, vaikka sivu ladattaisiin uudelleen. Anturin muoto on kuvattu README:ss\xE4.",
+    refresh_action: "Tarkista p\xE4ivitykset",
+    refresh_action_helper: "Mit\xE4 otsikon tarkistuspainike tekee, esimerkiksi skripti, joka lukee laitteiden versiot uudelleen. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, painiketta ei n\xE4ytet\xE4.",
     list_rows: "Listan suurin korkeus rivein\xE4",
     list_rows_helper: "Riveill\xE4 tarkoitetaan osiot-n\xE4kym\xE4n rivej\xE4. T\xE4t\xE4 pidempi lista vierii.",
     when_quiet: "Kun mik\xE4\xE4n ei odota",
@@ -1678,14 +1690,20 @@ function scriptOf(action) {
   }
   return void 0;
 }
+function startOf(row) {
+  return { from: row.installed, to: row.latest, software: row.software, softwareKey: row.softwareKey };
+}
 function statusOf(row, install, now) {
   if (!install) {
     return row.installing ? "running" : "pending";
   }
+  if (install.queued && install.queued !== "failed") {
+    return install.queued === "queued" ? "waiting" : install.queued;
+  }
   if (install.doneAt !== void 0 || row.installed !== "" && row.installed !== install.from) {
     return "done";
   }
-  if (install.error) {
+  if (install.error || install.queued) {
     return "failed";
   }
   if (row.installing) {
@@ -1695,6 +1713,56 @@ function statusOf(row, install, now) {
     return "waiting";
   }
   return install.settled === void 0 || now - install.settled < VERSION_WAIT ? "running" : "failed";
+}
+var QUEUE_STATUSES = ["queued", "running", "done", "failed"];
+function queueOf(hass, entityId) {
+  const state = entityId ? hass.states[entityId] : void 0;
+  if (!state || state.state === "unavailable") {
+    return void 0;
+  }
+  const items = Array.isArray(state.attributes.items) ? state.attributes.items : [];
+  return {
+    running: state.state === "running",
+    changed: Date.parse(state.last_changed),
+    items: items.filter((item) => item !== null && typeof item === "object").filter((item) => typeof item.entity_id === "string" && QUEUE_STATUSES.includes(item.status)).map((item) => ({
+      entity_id: item.entity_id,
+      status: item.status,
+      from: versionText(item.from),
+      to: versionText(item.to),
+      error: typeof item.error === "string" && item.error ? item.error : void 0
+    }))
+  };
+}
+function queueInstalls(queue, rows, previous, now) {
+  const installs = new Map([...previous].filter(([, install]) => install.by === "row"));
+  for (const item of queue.items) {
+    const row = rows.get(item.entity_id);
+    const own = installs.get(item.entity_id);
+    if (!row || own && (!queue.running || statusOf(row, own, now) === "running")) {
+      continue;
+    }
+    const last = previous.get(item.entity_id);
+    const start = startOf(row);
+    const install = {
+      ...start,
+      ...last ? { software: last.software, softwareKey: last.softwareKey } : {},
+      from: item.from || start.from,
+      to: item.to || start.to,
+      by: "run",
+      queued: item.status,
+      error: item.error
+    };
+    if (!queue.running) {
+      const done = statusOf(row, install, now) === "done";
+      const settled = !row.pending && !row.unreachable;
+      if (done ? now - queue.changed > DONE_KEEP : settled) {
+        continue;
+      }
+    }
+    installs.delete(item.entity_id);
+    installs.set(item.entity_id, install);
+  }
+  return installs;
 }
 
 // src/editor.ts
@@ -1765,7 +1833,9 @@ var UpdatesCardEditor = class extends i4 {
         ...line ? [] : listRowsField(heightStyle(this.config, "grid") !== ""),
         { name: "read_only", selector: { boolean: {} } },
         // A card with no buttons has nothing to update everything with.
-        ...this.config.read_only ? [] : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]
+        ...this.config.read_only ? [] : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }],
+        { name: "queue_entity", selector: { entity: { filter: { domain: "sensor" } } } },
+        ...this.config.read_only ? [] : [{ name: "refresh_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]
       ],
       {
         ...this.config,
@@ -2014,12 +2084,13 @@ var UpdatesCardEditor = class extends i4 {
   commit(value, typed = false) {
     const config = { ...value };
     if (config.title == null) delete config.title;
-    for (const key of ["groups", "install_action"]) {
+    for (const key of ["groups", "install_action", "refresh_action"]) {
       if (empty(config[key])) delete config[key];
     }
     if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
     if (config.layout === LAYOUTS[0]) delete config.layout;
     if (!config.read_only) delete config.read_only;
+    if (!config.queue_entity) delete config.queue_entity;
     if (config.icon_mode === ICON_MODES[0]) {
       delete config.icon_mode;
       delete config.icon;
@@ -2599,14 +2670,11 @@ var HEADER_ICONS = {
   failed: "mdi:alert-circle-outline"
 };
 var STATELESS_ICON = "mdi:update";
-function startOf(row) {
-  return { from: row.installed, to: row.latest, software: row.software, softwareKey: row.softwareKey };
-}
 function keyed(rows, render) {
   return c4(rows, (row) => row.entity_id, render);
 }
-function installAction(config) {
-  return config.install_action?.action === "none" ? void 0 : config.install_action;
+function realAction(action) {
+  return action?.action === "none" ? void 0 : action;
 }
 var UpdatesCard = class extends i4 {
   constructor() {
@@ -2625,7 +2693,7 @@ var UpdatesCard = class extends i4 {
     this.running = false;
     this.tookOn = false;
     this.groupList = [];
-    /** The entities whose changes matter: the rows, their devices' other entities and the script. */
+    /** The entities whose changes matter: the rows, their devices' other entities, the actions' scripts and the queue sensor. */
     this.watched = [];
     this.siblings = /* @__PURE__ */ new Map();
     this.toggleAll = () => {
@@ -2938,9 +3006,10 @@ var UpdatesCard = class extends i4 {
     this.groupList = groupsOf(hass, this.config, this.language());
     const rows = new Map(this.groupList.flatMap((g2) => g2.rows.map((r6) => [r6.entity_id, r6])));
     const script = scriptOf(this.config.install_action);
-    const installs = new Map(this.installs);
-    const scriptOn = !!script && hass.states[script]?.state === "on";
-    if (scriptOn && !this.running) {
+    const queue = queueOf(hass, this.config.queue_entity);
+    const installs = queue ? queueInstalls(queue, rows, this.installs, this.now) : new Map(this.installs);
+    const runOn = queue ? queue.running : !!script && hass.states[script]?.state === "on";
+    if (!queue && runOn && !this.running) {
       for (const [id, install] of installs) {
         if (install.by === "run") {
           installs.delete(id);
@@ -2950,11 +3019,11 @@ var UpdatesCard = class extends i4 {
     }
     for (const [id, install] of installs) {
       const row = rows.get(id);
-      if (row?.pending && statusOf(row, install, this.now) === "done" && !(install.by === "run" && scriptOn)) {
+      if (row?.pending && statusOf(row, install, this.now) === "done" && !(install.by === "run" && runOn)) {
         installs.delete(id);
       }
     }
-    if (scriptOn) {
+    if (!queue && runOn) {
       let took = false;
       for (const row of rows.values()) {
         const own = installs.get(row.entity_id);
@@ -2969,14 +3038,14 @@ var UpdatesCard = class extends i4 {
       if (!this.running) {
         this.runEnded = void 0;
       }
-    } else if (this.running) {
+    } else if (!queue && this.running) {
       this.runEnded = Date.now();
     }
-    this.running = scriptOn;
+    this.running = runOn;
     for (const [id, install] of installs) {
       const row = rows.get(id);
       const status = row ? statusOf(row, install, this.now) : void 0;
-      if (!row || install.by === "run" && !this.running && status !== "done") {
+      if (!row || install.by === "run" && !install.queued && !this.running && status !== "done") {
         installs.delete(id);
         continue;
       }
@@ -2990,7 +3059,7 @@ var UpdatesCard = class extends i4 {
       }
     }
     this.installs = installs;
-    const ticking = this.running || installs.size > 0 || [...rows.values()].some((r6) => r6.installing);
+    const ticking = this.running || [...installs.values()].some((i7) => i7.queued !== "failed" || i7.doneAt !== void 0) || [...rows.values()].some((r6) => r6.installing);
     if (ticking && this.timer === void 0) {
       this.timer = window.setInterval(() => this.now = Date.now(), 5e3);
     } else if (!ticking && this.timer !== void 0) {
@@ -3005,7 +3074,13 @@ var UpdatesCard = class extends i4 {
       this.minuteTimer = void 0;
     }
     const held = [...new Set(this.groupList.flatMap((g2) => g2.entities))];
-    this.watched = [...held, ...this.missing(), ...held.flatMap((id) => this.siblingIds(hass, id)), ...script ? [script] : []];
+    this.watched = [
+      ...held,
+      ...this.missing(),
+      ...held.flatMap((id) => this.siblingIds(hass, id)),
+      ...[script, scriptOf(this.config.refresh_action)].filter((id) => id !== void 0),
+      ...this.config.queue_entity ? [this.config.queue_entity] : []
+    ];
   }
   /** The other entities of an entity's device, which tell whether the device is out of reach. */
   siblingIds(hass, entityId) {
@@ -3049,14 +3124,14 @@ var UpdatesCard = class extends i4 {
       action = b2`<button class="action ghost" @click=${() => this.stop(script)}>
                 <ha-icon icon="mdi:stop"></ha-icon><span class="look-line-label">${this.text("common.stop")}</span>
             </button>`;
-    } else if (installAction(this.config) && active.some((s5) => s5.row.pending && s5.row.canInstall)) {
+    } else if (realAction(this.config.install_action) && active.some((s5) => s5.row.pending && s5.row.canInstall)) {
       const label = this.text("common.update_all");
       action = b2`<button
                 class="action"
                 title=${label}
                 aria-label=${label}
                 ?disabled=${busy}
-                @click=${() => this.act(installAction(this.config))}
+                @click=${() => this.act(this.config.install_action)}
             >
                 <ha-icon icon="mdi:update"></ha-icon><span class="look-line-label">${label}</span>
             </button>`;
@@ -3064,12 +3139,12 @@ var UpdatesCard = class extends i4 {
     const status = this.statusLine(active, runs);
     const state = busy || this.running ? "running" : active.some((s5) => s5.status === "failed") ? "failed" : active.some((s5) => s5.row.pending && s5.row.kind !== "problem") ? "pending" : active.some((s5) => s5.row.pending) ? "problem" : "current";
     if (line) {
-      return this.renderLine(state, action, this.lineParts(active, runs, unreachable.length));
+      return this.renderLine(state, b2`${this.refreshButton()}${action}`, this.lineParts(active, runs, unreachable.length));
     }
     const currentText = this.text("common.current_count", { n: current.length });
     return b2`
             <ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>
-                ${this.header(this.headerIcon(state), title, status, action)}
+                ${this.header(this.headerIcon(state), title, status, b2`${this.refreshButton()}${action}`)}
                 ${this.running && runs.length > 0 ? this.progress(runs) : A}
                 <div class="list look-scroll">
                     <div class="cols">${this.groupList.map((group) => this.waitingGroup(group, shown, busy))}</div>
@@ -3139,10 +3214,13 @@ var UpdatesCard = class extends i4 {
   /** The line while nothing waits: all up to date, or what is out of reach, with how many there are. */
   quietLine(current, unreachable) {
     if (current + unreachable === 0) {
-      return this.renderLine("current", A, { main: this.text("common.all_current"), parts: this.missingPart() });
+      return this.renderLine("current", this.refreshButton(), {
+        main: this.text("common.all_current"),
+        parts: this.missingPart()
+      });
     }
     if (unreachable > 0) {
-      return this.renderLine("unreachable", A, {
+      return this.renderLine("unreachable", this.refreshButton(), {
         main: this.text("common.unreachable_count", { n: unreachable }),
         parts: [
           ...current > 0 ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }] : [],
@@ -3152,7 +3230,7 @@ var UpdatesCard = class extends i4 {
     }
     const shared = this.sharedRow((row) => row.installed);
     const devices = this.text(current === 1 ? "line.devices_one" : "line.devices_other", { n: current });
-    return this.renderLine("current", A, {
+    return this.renderLine("current", this.refreshButton(), {
       main: this.text("common.all_current"),
       parts: [
         { long: devices, icon: "mdi:devices", short: current },
@@ -3211,6 +3289,19 @@ var UpdatesCard = class extends i4 {
       this.lineFit = fit;
     }
   }
+  /** The header's button that checks for updates, whose icon turns while the script it runs is on. */
+  refreshButton() {
+    const action = realAction(this.config.refresh_action);
+    if (!action || this.config.read_only) {
+      return A;
+    }
+    const script = scriptOf(action);
+    const checking = !!script && this.hass.states[script]?.state === "on";
+    const label = this.text(checking ? "common.refreshing" : "common.refresh");
+    return b2`<button class="refresh" title=${label} aria-label=${label} ?disabled=${checking} @click=${() => this.act(action)}>
+            <ha-icon class=${checking ? "spin" : ""} icon="mdi:refresh"></ha-icon>
+        </button>`;
+  }
   /** A Show or Hide button for what opens under it. A read-only card has none, as nobody taps it. */
   toggleButton(open, toggle) {
     if (this.config.read_only) {
@@ -3243,7 +3334,8 @@ var UpdatesCard = class extends i4 {
    */
   folded(title, current, unreachable) {
     const status = unreachable > 0 ? this.text("common.current_unreachable", { n: unreachable }) : this.text("common.all_current");
-    const header = this.header(this.headerIcon(unreachable > 0 ? "unreachable" : "current"), title, status);
+    const icon = this.headerIcon(unreachable > 0 ? "unreachable" : "current");
+    const header = this.header(icon, title, status, this.refreshButton());
     const card = (content) => b2`<ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>${header}${content}</ha-card>`;
     if (current + unreachable === 0) {
       return card(this.missingLine(this.missing()));
@@ -3609,6 +3701,11 @@ var UpdatesCard = class extends i4 {
   }
   /** A thin bar with a segment per row of the run, coloured by how it is going. */
   progress(runs) {
+    if (runs.some((i7) => i7.queued)) {
+      return b2`<div class="bar" role="presentation">
+                ${runs.map((i7) => b2`<span class="seg ${i7.doneAt !== void 0 ? "done" : i7.queued}"></span>`)}
+            </div>`;
+    }
     const done = runs.filter((i7) => i7.doneAt !== void 0).length;
     const running = [...this.installs.entries()].some(
       ([id, i7]) => i7.by === "run" && i7.doneAt === void 0 && this.hass?.states[id]?.attributes.in_progress
@@ -3742,6 +3839,7 @@ var UpdatesCard = class extends i4 {
                 }
 
                 .action:focus-visible,
+                .refresh:focus-visible,
                 .show:focus-visible,
                 .install:focus-visible {
                     outline-offset: 1px;
@@ -3840,6 +3938,27 @@ var UpdatesCard = class extends i4 {
                     cursor: default;
                 }
 
+                .refresh {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 32px;
+                    height: 32px;
+                    padding: 0;
+                    border-radius: 50%;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 20px;
+                }
+
+                .refresh ha-icon {
+                    display: inline-flex;
+                }
+
+                .refresh:disabled {
+                    cursor: default;
+                }
+
                 .bar {
                     flex: none;
                     display: flex;
@@ -3861,6 +3980,10 @@ var UpdatesCard = class extends i4 {
 
                 .seg.done {
                     background-color: var(--success-color, #43a047);
+                }
+
+                .seg.failed {
+                    background-color: var(--error-color, #db4437);
                 }
 
                 /*
@@ -4405,7 +4528,10 @@ var UpdatesCard = class extends i4 {
                     max-width: 100%;
                 }
 
-                /* A rule above it keeps it apart from the rows before it. */
+                /*
+                 * A rule above it keeps it apart from the rows before it. With the panel's 2 px, it has as much room under it
+                 * as above it.
+                 */
                 .off-line {
                     display: flex;
                     align-items: center;
@@ -4413,7 +4539,7 @@ var UpdatesCard = class extends i4 {
                     width: 100%;
                     box-sizing: border-box;
                     margin-top: 6px;
-                    padding: 10px 0 2px;
+                    padding: 8px 0 6px;
                     border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
                     font-size: 12px;
                     color: var(--secondary-text-color);
@@ -4423,7 +4549,7 @@ var UpdatesCard = class extends i4 {
                 /* The unreachable ones after those not found share the rule over both. */
                 .off-line + .off-line {
                     margin-top: 0;
-                    padding-top: 4px;
+                    padding-top: 0;
                     border-top: 0;
                 }
 
@@ -4585,6 +4711,11 @@ var UpdatesCard = class extends i4 {
                             color-mix(in srgb, var(--secondary-text-color) 24%, transparent) calc(100% - 2.5px),
                             transparent calc(100% - 2px)
                         );
+                    }
+
+                    .refresh:not(:disabled):hover {
+                        color: var(--primary-text-color);
+                        background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
                     }
 
                     .action.ghost:not(:disabled):hover {

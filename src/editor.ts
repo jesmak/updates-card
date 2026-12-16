@@ -136,6 +136,10 @@ export class UpdatesCardEditor extends LitElement {
                 ...(this.config.read_only
                     ? []
                     : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]),
+                { name: "queue_entity", selector: { entity: { filter: { domain: "sensor" } } } },
+                ...(this.config.read_only
+                    ? []
+                    : [{ name: "refresh_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]),
             ],
             {
                 ...this.config,
@@ -410,13 +414,14 @@ export class UpdatesCardEditor extends LitElement {
         const config = { ...value };
         // A cleared title is unset, which brings the default back. A space is kept, as it is the way to have none.
         if (config.title == null) delete config.title;
-        for (const key of ["groups", "install_action"] as const) {
+        for (const key of ["groups", "install_action", "refresh_action"] as const) {
             if (empty(config[key])) delete config[key];
         }
         // The defaults are left out of the YAML.
         if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
         if (config.layout === LAYOUTS[0]) delete config.layout;
         if (!config.read_only) delete config.read_only;
+        if (!config.queue_entity) delete config.queue_entity;
         // A custom icon left empty is no icon, so the mode is kept whenever it is custom. Automatic is the default, and has no icon.
         if (config.icon_mode === ICON_MODES[0]) {
             delete config.icon_mode;
