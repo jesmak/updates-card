@@ -746,6 +746,65 @@ describe("without an entity to show", () => {
     });
 });
 
+describe("a listed entity that isn't there among others that are", () => {
+    const listing = (state: Partial<Fake>, config: Partial<UpdatesCardConfig> = {}) =>
+        card(home(state), {
+            groups: [
+                { name: "House", entities: ["update.house_0", "update.gone"] },
+                { name: "Shed", entities: ["update.lost", "update.missing"] },
+            ],
+            ...config,
+        });
+    const lines = (element: UpdatesCard, selector: string) =>
+        all(element, selector).map((line) => [
+            text(line.querySelector(".missing-text")),
+            [...line.querySelectorAll(".look-ids > div")].map(text),
+        ]);
+
+    it("is counted on a line of its group, with its ID in the popup, while nothing waits", async () => {
+        const element = await listing({ installed: "2026.2.0" });
+        expect(quietRows(element)).toEqual(["House · 1 up to date"]);
+        expect(lines(element, ".missing")).toEqual([
+            ["1 not found", ["update.gone"]],
+            ["Shed · 2 not found", ["update.lost", "update.missing"]],
+        ]);
+    });
+
+    it("keeps its group on show while updates wait", async () => {
+        const element = await listing(WAITING);
+        expect(all(element, ".grp-name").map(text)).toEqual(["House", "Shed"]);
+        expect(lines(element, ".off-line")).toEqual([
+            ["1 not found", ["update.gone"]],
+            ["2 not found", ["update.lost", "update.missing"]],
+        ]);
+    });
+
+    it.each(["line", "tiles"] as const)("is on one line outside the fold with when_quiet %s", async (when_quiet) => {
+        const element = await listing({ installed: "2026.2.0" }, { when_quiet });
+        expect(lines(element, "ha-card > .missing")).toEqual([["3 not found", ["update.gone", "update.lost", "update.missing"]]]);
+    });
+
+    it("is counted in the line layout, its ID in the tooltip", async () => {
+        const quiet = await listing({ installed: "2026.2.0" }, { layout: "line" });
+        expect(text(one(quiet, ".look-rest-long"))).toBe("1 device · 3 not found");
+        expect(one(quiet, ".look-rest-long [title]")?.getAttribute("title")).toBe("update.gone, update.lost, update.missing");
+        const waiting = await listing(WAITING, { layout: "line" });
+        expect(text(one(waiting, ".look-rest-long"))).toContain("3 not found");
+    });
+
+    it("gets its row as soon as it exists, with no change in the registry", async () => {
+        const element = await listing({ installed: "2026.2.0" });
+        const hass = element.hass!;
+        element.hass = {
+            ...hass,
+            states: { ...hass.states, "update.gone": { ...hass.states["update.house_0"]!, entity_id: "update.gone" } },
+        };
+        await element.updateComplete;
+        expect(quietRows(element)).toEqual(["House · 2 up to date"]);
+        expect(lines(element, ".missing").map(([words]) => words)).toEqual(["Shed · 2 not found"]);
+    });
+});
+
 describe("the icon", () => {
     const icon = async (config: Partial<UpdatesCardConfig>) => {
         const disc = one(await card(home(WAITING), { ...CONFIG, ...config }), ".hd-icon");

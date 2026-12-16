@@ -1160,6 +1160,7 @@ var en_default = {
     all_updated: "All updated",
     current_count: "{n} up to date",
     unreachable_count: "{n} unreachable",
+    missing_count: "{n} not found",
     reported: "reported {time}",
     show: "Show",
     hide: "Hide",
@@ -1291,6 +1292,7 @@ var fi_default = {
     all_updated: "Kaikki p\xE4ivitetty",
     current_count: "{n} ajan tasalla",
     unreachable_count: "{n} ei tavoitettavissa",
+    missing_count: "{n} ei l\xF6ydy",
     reported: "raportoitu {time}",
     show: "N\xE4yt\xE4",
     hide: "Piilota",
@@ -1638,7 +1640,8 @@ function groupsOf(hass, config, language) {
       key: String(index),
       name: group.name || void 0,
       rows: entities.map((id) => rowOf(hass, id, counts, options(id))).filter((row) => row !== void 0 && (row.kind !== "problem" || row.pending)).sort((a3, b3) => collator.compare(a3.name, b3.name)),
-      entities
+      entities,
+      missing: [...items.keys()].filter((id) => !entities.includes(id))
     };
   });
 }
@@ -3002,7 +3005,7 @@ var UpdatesCard = class extends i4 {
       this.minuteTimer = void 0;
     }
     const held = [...new Set(this.groupList.flatMap((g2) => g2.entities))];
-    this.watched = [...held, ...held.flatMap((id) => this.siblingIds(hass, id)), ...script ? [script] : []];
+    this.watched = [...held, ...this.missing(), ...held.flatMap((id) => this.siblingIds(hass, id)), ...script ? [script] : []];
   }
   /** The other entities of an entity's device, which tell whether the device is out of reach. */
   siblingIds(hass, entityId) {
@@ -3104,15 +3107,47 @@ var UpdatesCard = class extends i4 {
             ${lineRest(parts, this.lineFit)} ${action}
         </ha-card>`;
   }
+  /** The listed entities that weren't found, in every group. */
+  missing() {
+    return [...new Set(this.groupList.flatMap((group) => group.missing))];
+  }
+  /** How many listed entities weren't found, with their IDs in the info button's popup, after the group's name if given one. */
+  missingLine(ids, classes = "missing", name) {
+    if (ids.length === 0) {
+      return A;
+    }
+    const count = this.text("common.missing_count", { n: ids.length });
+    const words = name ? `${name} \xB7 ${count}` : count;
+    return b2`<div class=${classes}>
+            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            <span class="missing-text" title=${words}>${words}</span>
+            ${idsInfo(ids)}
+        </div>`;
+  }
+  /** The same on the line, which has no room for the button, so the IDs are its tooltip. */
+  missingPart() {
+    const ids = this.missing();
+    return ids.length > 0 ? [
+      {
+        long: this.text("common.missing_count", { n: ids.length }),
+        icon: "mdi:help-circle-outline",
+        short: ids.length,
+        title: ids.join(", ")
+      }
+    ] : [];
+  }
   /** The line while nothing waits: all up to date, or what is out of reach, with how many there are. */
   quietLine(current, unreachable) {
     if (current + unreachable === 0) {
-      return this.renderLine("current", A, { main: this.text("common.all_current"), parts: [] });
+      return this.renderLine("current", A, { main: this.text("common.all_current"), parts: this.missingPart() });
     }
     if (unreachable > 0) {
       return this.renderLine("unreachable", A, {
         main: this.text("common.unreachable_count", { n: unreachable }),
-        parts: current > 0 ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }] : []
+        parts: [
+          ...current > 0 ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }] : [],
+          ...this.missingPart()
+        ]
       });
     }
     const shared = this.sharedRow((row) => row.installed);
@@ -3121,6 +3156,7 @@ var UpdatesCard = class extends i4 {
       main: this.text("common.all_current"),
       parts: [
         { long: devices, icon: "mdi:devices", short: current },
+        ...this.missingPart(),
         ...shared?.installed ? [{ long: `${shared.software} ${shared.installed}`, minor: true }] : []
       ]
     });
@@ -3141,6 +3177,7 @@ var UpdatesCard = class extends i4 {
         tone: "warns"
       }
     ] : [];
+    away.push(...this.missingPart());
     const progress = this.running && runs.length > 0 ? [{ long: this.text("common.progress", { done: runs.filter((i7) => i7.doneAt !== void 0).length, n: runs.length }) }] : [];
     if (names("running")) {
       return { main: this.text("common.updating", { name: names("running") }), parts: progress };
@@ -3209,7 +3246,7 @@ var UpdatesCard = class extends i4 {
     const header = this.header(this.headerIcon(unreachable > 0 ? "unreachable" : "current"), title, status);
     const card = (content) => b2`<ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>${header}${content}</ha-card>`;
     if (current + unreachable === 0) {
-      return card(A);
+      return card(this.missingLine(this.missing()));
     }
     const mode = this.config.when_quiet ?? WHEN_QUIET[0];
     if (mode === "groups") {
@@ -3226,6 +3263,7 @@ var UpdatesCard = class extends i4 {
                     <span class="switch-text" title=${count}>${count}</span>
                     ${this.toggleButton(this.open, this.toggleAll)}
                 </div>
+                ${this.missingLine(this.missing())}
                 <div class="list look-scroll">
                     ${this.fold(this.open, b2`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
                 </div>`
@@ -3251,18 +3289,20 @@ var UpdatesCard = class extends i4 {
   }
   /** The groups with rows, those with a name first. The ones without share one row, where a device two of them hold counts once. */
   quietGroups() {
-    const groups = this.groupList.filter((group) => group.rows.length > 0);
+    const groups = this.groupList.filter((group) => group.rows.length > 0 || group.missing.length > 0);
     const unnamed = groups.filter((group) => !group.name);
     const rows = [...new Map(unnamed.flatMap((group) => group.rows).map((row) => [row.entity_id, row])).values()];
-    return [...groups.filter((group) => group.name), ...unnamed.length > 0 ? [{ ...unnamed[0], rows }] : []];
+    const missing = [...new Set(unnamed.flatMap((group) => group.missing))];
+    return [...groups.filter((group) => group.name), ...unnamed.length > 0 ? [{ ...unnamed[0], rows, missing }] : []];
   }
   /**
    * A group's row while nothing waits: its name, how many are out of reach and up to date, and under it a line for
-   * each row that tells when it last reported. It opens to the group's rows, between its row and those lines. A group without a name is named by its count.
+   * each row that tells when it last reported and one for the entities not found. It opens to the group's rows, between its
+   * row and those lines. A group without a name is named by its count, and one with nothing found is only its last line.
    */
   quietRow(group) {
     if (group.rows.length === 0) {
-      return A;
+      return b2`<div class="group">${this.missingLine(group.missing, "missing", group.name)}</div>`;
     }
     const unreachable = group.rows.filter((r6) => r6.unreachable);
     const current = group.rows.filter((r6) => !r6.unreachable);
@@ -3291,6 +3331,7 @@ var UpdatesCard = class extends i4 {
       const line = this.reportLine(row);
       return b2`<div class="report" title=${line}>${line}</div>`;
     })}
+            ${this.missingLine(group.missing)}
         </div>`;
   }
   /** For a row that tells it: when it last reported, and whether it is out of reach. */
@@ -3336,7 +3377,7 @@ var UpdatesCard = class extends i4 {
                   <span class="grp-name" title=${group.name}>${group.name}</span
                   >${active.length > 0 ? b2`<span class="count">${active.length}</span>` : A}
               </div>` : A;
-    const quiet = active.length === 0 && unreachable.length === 0;
+    const quiet = active.length === 0 && unreachable.length === 0 && group.missing.length === 0;
     if (quiet && current.length === 0) {
       return A;
     }
@@ -3353,7 +3394,8 @@ var UpdatesCard = class extends i4 {
         (bunch) => this.bunch(group, bunch, byId, busy)
       )}
                     ${singles.length > 0 ? b2`<div class="grp-body">${keyed(singles, (r6) => this.waitingRow(byId.get(r6.entity_id), busy))}</div>` : A}
-                    ${current.length > 0 ? this.fold(quiet || this.open, rest) : A} ${this.unreachableLine(group, unreachable)}
+                    ${current.length > 0 ? this.fold(quiet || this.open, rest) : A} ${this.missingLine(group.missing, "off-line")}
+                    ${this.unreachableLine(group, unreachable)}
                 </div>
             </div>`
     );
@@ -3846,7 +3888,7 @@ var UpdatesCard = class extends i4 {
                     margin-block: 13px;
                 }
 
-                .list:has(.group:last-child > :is(.report, .fold.open):last-child)::-webkit-scrollbar-track {
+                .list:has(.group:last-child > :is(.report, .missing, .fold.open):last-child)::-webkit-scrollbar-track {
                     margin-bottom: 8px;
                 }
 
@@ -4172,7 +4214,42 @@ var UpdatesCard = class extends i4 {
                     text-overflow: ellipsis;
                 }
 
-                .report:last-child {
+                .missing {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    font-size: 12px;
+                    line-height: 20px;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 16px;
+                }
+
+                :is(.missing, .off-line) > ha-icon {
+                    flex: none;
+                    display: flex;
+                }
+
+                .missing-text {
+                    min-width: 0;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+
+                .off-line > .look-ids-button {
+                    margin-inline-start: -4px;
+                }
+
+                ha-card > .missing {
+                    margin-top: 8px;
+                }
+
+                .group > .missing:first-child {
+                    padding-top: 6px;
+                }
+
+                :is(.report, .missing):last-child {
                     margin-bottom: 6px;
                 }
 
@@ -4341,6 +4418,13 @@ var UpdatesCard = class extends i4 {
                     font-size: 12px;
                     color: var(--secondary-text-color);
                     --mdc-icon-size: 16px;
+                }
+
+                /* The unreachable ones after those not found share the rule over both. */
+                .off-line + .off-line {
+                    margin-top: 0;
+                    padding-top: 4px;
+                    border-top: 0;
                 }
 
                 .off-state {

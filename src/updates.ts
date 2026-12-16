@@ -313,6 +313,7 @@ export function groupsOf(hass: HomeAssistant, config: UpdatesCardConfig, languag
                 .filter((row): row is Row => row !== undefined && (row.kind !== "problem" || row.pending))
                 .sort((a, b) => collator.compare(a.name, b.name)),
             entities,
+            missing: [...items.keys()].filter((id) => !entities.includes(id)),
         };
     });
 }

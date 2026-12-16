@@ -18,7 +18,7 @@ import { ScrollFade, fadeStyles } from "./fade";
 import "./editor";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
-import { lineRest, lookHeader, lookLine, lookMessage, lookScroll, markBar, measureLine, problem, revealIn } from "./look";
+import { idsInfo, lineRest, lookHeader, lookLine, lookMessage, lookScroll, markBar, measureLine, problem, revealIn } from "./look";
 import type { LineFit, LinePart } from "./look";
 import {
     cardSize,
@@ -609,7 +609,7 @@ export class UpdatesCard extends LitElement {
         }
         // Every entity the groups hold, as a problem sensor that is off has no row until it turns on.
         const held = [...new Set(this.groupList.flatMap((g) => g.entities))];
-        this.watched = [...held, ...held.flatMap((id) => this.siblingIds(hass, id)), ...(script ? [script] : [])];
+        this.watched = [...held, ...this.missing(), ...held.flatMap((id) => this.siblingIds(hass, id)), ...(script ? [script] : [])];
     }
 
     /** The other entities of an entity's device, which tell whether the device is out of reach. */
@@ -742,15 +742,54 @@ export class UpdatesCard extends LitElement {
         </ha-card>`;
     }
 
+    /** The listed entities that weren't found, in every group. */
+    private missing(): string[] {
+        return [...new Set(this.groupList.flatMap((group) => group.missing))];
+    }
+
+    /** How many listed entities weren't found, with their IDs in the info button's popup, after the group's name if given one. */
+    private missingLine(ids: string[], classes = "missing", name?: string): TemplateResult | typeof nothing {
+        if (ids.length === 0) {
+            return nothing;
+        }
+        const count = this.text("common.missing_count", { n: ids.length });
+        const words = name ? `${name} · ${count}` : count;
+        return html`<div class=${classes}>
+            <ha-icon icon="mdi:help-circle-outline"></ha-icon>
+            <span class="missing-text" title=${words}>${words}</span>
+            ${idsInfo(ids)}
+        </div>`;
+    }
+
+    /** The same on the line, which has no room for the button, so the IDs are its tooltip. */
+    private missingPart(): LinePart[] {
+        const ids = this.missing();
+        return ids.length > 0
+            ? [
+                  {
+                      long: this.text("common.missing_count", { n: ids.length }),
+                      icon: "mdi:help-circle-outline",
+                      short: ids.length,
+                      title: ids.join(", "),
+                  },
+              ]
+            : [];
+    }
+
     /** The line while nothing waits: all up to date, or what is out of reach, with how many there are. */
     private quietLine(current: number, unreachable: number): TemplateResult {
         if (current + unreachable === 0) {
-            return this.renderLine("current", nothing, { main: this.text("common.all_current"), parts: [] });
+            return this.renderLine("current", nothing, { main: this.text("common.all_current"), parts: this.missingPart() });
         }
         if (unreachable > 0) {
             return this.renderLine("unreachable", nothing, {
                 main: this.text("common.unreachable_count", { n: unreachable }),
-                parts: current > 0 ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }] : [],
+                parts: [
+                    ...(current > 0
+                        ? [{ long: this.text("common.current_count", { n: current }), icon: "mdi:check", short: current }]
+                        : []),
+                    ...this.missingPart(),
+                ],
             });
         }
         const shared = this.sharedRow((row) => row.installed);
@@ -759,6 +798,7 @@ export class UpdatesCard extends LitElement {
             main: this.text("common.all_current"),
             parts: [
                 { long: devices, icon: "mdi:devices", short: current },
+                ...this.missingPart(),
                 ...(shared?.installed ? [{ long: `${shared.software} ${shared.installed}`, minor: true }] : []),
             ],
         });
@@ -787,6 +827,7 @@ export class UpdatesCard extends LitElement {
                       },
                   ]
                 : [];
+        away.push(...this.missingPart());
         const progress: LinePart[] =
             this.running && runs.length > 0
                 ? [{ long: this.text("common.progress", { done: runs.filter((i) => i.doneAt !== undefined).length, n: runs.length }) }]
@@ -877,7 +918,7 @@ export class UpdatesCard extends LitElement {
         const card = (content: unknown) =>
             html`<ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>${header}${content}</ha-card>`;
         if (current + unreachable === 0) {
-            return card(nothing);
+            return card(this.missingLine(this.missing()));
         }
         const mode = this.config!.when_quiet ?? WHEN_QUIET[0];
         if (mode === "groups") {
@@ -895,6 +936,7 @@ export class UpdatesCard extends LitElement {
                     <span class="switch-text" title=${count}>${count}</span>
                     ${this.toggleButton(this.open, this.toggleAll)}
                 </div>
+                ${this.missingLine(this.missing())}
                 <div class="list look-scroll">
                     ${this.fold(this.open, html`<div class="cols">${this.groupList.map((group) => this.quietGroup(group))}</div>`)}
                 </div>`,
@@ -923,19 +965,21 @@ export class UpdatesCard extends LitElement {
 
     /** The groups with rows, those with a name first. The ones without share one row, where a device two of them hold counts once. */
     private quietGroups(): Group[] {
-        const groups = this.groupList.filter((group) => group.rows.length > 0);
+        const groups = this.groupList.filter((group) => group.rows.length > 0 || group.missing.length > 0);
         const unnamed = groups.filter((group) => !group.name);
         const rows = [...new Map(unnamed.flatMap((group) => group.rows).map((row) => [row.entity_id, row] as const)).values()];
-        return [...groups.filter((group) => group.name), ...(unnamed.length > 0 ? [{ ...unnamed[0], rows }] : [])];
+        const missing = [...new Set(unnamed.flatMap((group) => group.missing))];
+        return [...groups.filter((group) => group.name), ...(unnamed.length > 0 ? [{ ...unnamed[0], rows, missing }] : [])];
     }
 
     /**
      * A group's row while nothing waits: its name, how many are out of reach and up to date, and under it a line for
-     * each row that tells when it last reported. It opens to the group's rows, between its row and those lines. A group without a name is named by its count.
+     * each row that tells when it last reported and one for the entities not found. It opens to the group's rows, between its
+     * row and those lines. A group without a name is named by its count, and one with nothing found is only its last line.
      */
     private quietRow(group: Group): TemplateResult | typeof nothing {
         if (group.rows.length === 0) {
-            return nothing;
+            return html`<div class="group">${this.missingLine(group.missing, "missing", group.name)}</div>`;
         }
         const unreachable = group.rows.filter((r) => r.unreachable);
         const current = group.rows.filter((r) => !r.unreachable);
@@ -966,6 +1010,7 @@ export class UpdatesCard extends LitElement {
                     const line = this.reportLine(row);
                     return html`<div class="report" title=${line}>${line}</div>`;
                 })}
+            ${this.missingLine(group.missing)}
         </div>`;
     }
 
@@ -1019,13 +1064,13 @@ export class UpdatesCard extends LitElement {
                   >${active.length > 0 ? html`<span class="count">${active.length}</span>` : nothing}
               </div>`
             : nothing;
-        const quiet = active.length === 0 && unreachable.length === 0;
+        const quiet = active.length === 0 && unreachable.length === 0 && group.missing.length === 0;
         if (quiet && current.length === 0) {
             return nothing;
         }
         const { bunches, singles } = bunchesOf(active.map((s) => s.row));
         const byId = new Map(active.map((s) => [s.row.entity_id, s] as const));
-        // A group with nothing waiting and nothing out of reach shows only while the rest are open. Every group is in a fold,
+        // A group with nothing waiting, out of reach or missing shows only while the rest are open. Every group is in a fold,
         // so that it keeps its element when that changes.
         return this.fold(
             !quiet || this.open,
@@ -1038,7 +1083,8 @@ export class UpdatesCard extends LitElement {
                         (bunch) => this.bunch(group, bunch, byId, busy),
                     )}
                     ${singles.length > 0 ? html`<div class="grp-body">${keyed(singles, (r) => this.waitingRow(byId.get(r.entity_id)!, busy))}</div>` : nothing}
-                    ${current.length > 0 ? this.fold(quiet || this.open, rest) : nothing} ${this.unreachableLine(group, unreachable)}
+                    ${current.length > 0 ? this.fold(quiet || this.open, rest) : nothing} ${this.missingLine(group.missing, "off-line")}
+                    ${this.unreachableLine(group, unreachable)}
                 </div>
             </div>`,
         );
@@ -1571,7 +1617,7 @@ export class UpdatesCard extends LitElement {
                     margin-block: 13px;
                 }
 
-                .list:has(.group:last-child > :is(.report, .fold.open):last-child)::-webkit-scrollbar-track {
+                .list:has(.group:last-child > :is(.report, .missing, .fold.open):last-child)::-webkit-scrollbar-track {
                     margin-bottom: 8px;
                 }
 
@@ -1897,7 +1943,42 @@ export class UpdatesCard extends LitElement {
                     text-overflow: ellipsis;
                 }
 
-                .report:last-child {
+                .missing {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    gap: 4px;
+                    font-size: 12px;
+                    line-height: 20px;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 16px;
+                }
+
+                :is(.missing, .off-line) > ha-icon {
+                    flex: none;
+                    display: flex;
+                }
+
+                .missing-text {
+                    min-width: 0;
+                    white-space: nowrap;
+                    overflow: hidden;
+                    text-overflow: ellipsis;
+                }
+
+                .off-line > .look-ids-button {
+                    margin-inline-start: -4px;
+                }
+
+                ha-card > .missing {
+                    margin-top: 8px;
+                }
+
+                .group > .missing:first-child {
+                    padding-top: 6px;
+                }
+
+                :is(.report, .missing):last-child {
                     margin-bottom: 6px;
                 }
 
@@ -2066,6 +2147,13 @@ export class UpdatesCard extends LitElement {
                     font-size: 12px;
                     color: var(--secondary-text-color);
                     --mdc-icon-size: 16px;
+                }
+
+                /* The unreachable ones after those not found share the rule over both. */
+                .off-line + .off-line {
+                    margin-top: 0;
+                    padding-top: 4px;
+                    border-top: 0;
                 }
 
                 .off-state {
