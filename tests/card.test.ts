@@ -699,9 +699,10 @@ describe("the line layout", () => {
         expect(one(element, ".action .look-line-label")).not.toBeNull();
     });
 
-    it("says that none were found without entities", async () => {
+    it("says only that none were found without entities, its icon beside the text", async () => {
         const element = await card(fakeHass([]), { layout: "line" });
-        expect(text(one(element, ".look-line-main"))).toBe(translate("en", "common.no_entities"));
+        expect(text(one(element, "ha-card.look-line > .look-beside .look-message-words"))).toBe("Update entities not found");
+        expect(one(element, ".hd-icon")).toBeNull();
     });
 
     it("refuses an unknown layout and a read_only that isn't true or false", () => {
@@ -712,6 +713,60 @@ describe("the line layout", () => {
         expect(() => element.setConfig({ type: "custom:updates-card", read_only: "yes" } as never)).toThrow(
             translate(browserLanguage(), "common.invalid_read_only"),
         );
+    });
+});
+
+describe("without an entity to show", () => {
+    const message = (element: UpdatesCard) => [
+        text(one(element, ".look-message-words")),
+        one(element, ".look-message > ha-icon")?.getAttribute("icon"),
+        all(element, ".look-ids > div").map(text),
+    ];
+
+    it("asks for entities when its lists are still empty", async () => {
+        const element = await card(fakeHass([]), { groups: [{ entities: [{ entity: "" }] }, { entities: [] }] });
+        expect(message(element)).toEqual(["Add the entities in the card's settings", "mdi:cog-outline", []]);
+    });
+
+    it("names the listed ones it didn't find only in their popup, under the header's icon and title", async () => {
+        const element = await card(fakeHass([]), {
+            ...CONFIG,
+            groups: [{ entities: ["update.a", "update.b"] }, { entities: [{ entity: "update.a" }] }],
+        });
+        expect(message(element)).toEqual(["Update entities not found", "mdi:help-circle-outline", ["update.a", "update.b"]]);
+        expect(text(one(element, ".hd"))).toBe("Devices");
+        expect(one(element, ".hd .hd-icon ha-icon")?.getAttribute("icon")).toBe("mdi:update");
+        expect(one(element, ".action, .hd-sub")).toBeNull();
+    });
+
+    it("has no header without a title and an icon", async () => {
+        const element = await card(fakeHass([]), { title: " ", icon_mode: "custom" });
+        expect(message(element)).toEqual(["Update entities not found", "mdi:help-circle-outline", []]);
+        expect(one(element, ".hd")).toBeNull();
+    });
+});
+
+describe("the icon", () => {
+    const icon = async (config: Partial<UpdatesCardConfig>) => {
+        const disc = one(await card(home(WAITING), { ...CONFIG, ...config }), ".hd-icon");
+        return disc && [disc.querySelector("ha-icon")!.getAttribute("icon"), disc.classList.contains("pending")];
+    };
+
+    it.each(["full", "line"] as const)(
+        "is the state's or the user's own, coloured by the state unless told not to, as %s",
+        async (layout) => {
+            expect(await icon({ layout })).toEqual(["mdi:arrow-up-circle-outline", true]);
+            expect(await icon({ layout, icon_color: false })).toEqual(["mdi:arrow-up-circle-outline", false]);
+            expect(await icon({ layout, icon: "mdi:chip" })).toEqual(["mdi:chip", true]);
+            expect(await icon({ layout, icon: "mdi:chip", icon_mode: "auto" })).toEqual(["mdi:arrow-up-circle-outline", true]);
+            expect(await icon({ layout, icon_mode: "custom" })).toBeNull();
+        },
+    );
+
+    it("refuses an unknown icon_mode and an icon_color that isn't true or false", () => {
+        const element = document.createElement("updates-card");
+        expect(() => element.setConfig({ type: "custom:updates-card", icon_mode: "state" } as never)).toThrow(/icon_mode/);
+        expect(() => element.setConfig({ type: "custom:updates-card", icon_color: "no" } as never)).toThrow(/icon_color/);
     });
 });
 

@@ -218,7 +218,7 @@ describe("updates-card with count and problem sensors", () => {
             groups: [{ entities: ["binary_sensor.web_problem", "binary_sensor.media_problem"] }],
         });
         expect(text(all(element, ".hd-sub")[0])).toBe("All up to date");
-        expect(all(element, ".message")).toHaveLength(0);
+        expect(all(element, ".look-message")).toHaveLength(0);
         expect(all(element, ".switch")).toHaveLength(0);
     });
 

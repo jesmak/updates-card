@@ -57,6 +57,14 @@ function listed(source: SourceConfig): EntityConfig[] {
         .filter((item): item is EntityConfig => !!item?.entity && !seen.has(item.entity) && !!seen.add(item.entity));
 }
 
+/** The entities the card's groups list, or undefined when a group finds its own by filters. */
+export function listedEntities(config: UpdatesCardConfig): string[] | undefined {
+    const groups = groupConfigs(config);
+    return groups.every((group) => group.entities !== undefined)
+        ? [...new Set(groups.flatMap((group) => listed(group).map((item) => item.entity)))]
+        : undefined;
+}
+
 /** The entities one group of a normalized configuration holds, in no particular order. */
 export function groupEntities(hass: HomeAssistant, group: SourceConfig): string[] {
     if (group.entities !== undefined) {

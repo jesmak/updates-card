@@ -783,10 +783,10 @@ function markFade(part) {
 }
 var onScroll = (event) => markFade(event.currentTarget);
 var ScrollFade = class {
-  constructor(host, parts, indicator) {
+  constructor(host, parts, hidesBar = () => false) {
     this.host = host;
     this.parts = parts;
-    this.indicator = indicator;
+    this.hidesBar = hidesBar;
     /** Each followed part with the children whose size it watches. */
     this.followed = /* @__PURE__ */ new Map();
     this.resized = typeof ResizeObserver === "undefined" ? void 0 : new ResizeObserver((entries) => {
@@ -815,8 +815,8 @@ var ScrollFade = class {
     }
   }
   follow() {
-    const indicator = this.indicator();
-    const now = new Set(indicator === "scrollbar" ? [] : this.parts());
+    const hidesBar = this.hidesBar();
+    const now = new Set(this.parts());
     for (const part of [...this.followed.keys()]) {
       if (!now.has(part)) {
         this.forget(part);
@@ -828,7 +828,7 @@ var ScrollFade = class {
         this.resized?.observe(part);
       }
       part.classList.add("fades");
-      part.classList.toggle("scroll-hidden", indicator === "fade");
+      part.classList.toggle("scroll-hidden", hidesBar);
       const before = this.followed.get(part) ?? [];
       const children = [...part.children];
       before.filter((child) => !children.includes(child)).forEach((child) => this.resized?.unobserve(child));
@@ -910,10 +910,10 @@ function filledHeights(rest, list, most) {
 }
 
 // src/editor-parts.ts
-function helperOf(text, name) {
+function helperOf(text, name, title = "") {
   const key = `editor.${name}_helper`;
   const helper = text(key);
-  return helper === key ? void 0 : helper;
+  return helper === key ? void 0 : helper.replace("{title}", () => title);
 }
 function dropdown(name, values, text) {
   return {
@@ -1149,7 +1149,10 @@ var en_default = {
     invalid_when_quiet: "Invalid when_quiet. It must be groups, tiles or line.",
     invalid_layout: "Invalid layout. It must be full or line.",
     invalid_read_only: "Invalid read_only. It must be true or false.",
-    no_entities: "No update entities found",
+    invalid_icon_mode: "Invalid icon_mode. It must be auto or custom.",
+    invalid_icon_color: "Invalid icon_color. It must be true or false.",
+    add_entities: "Add the entities in the card's settings",
+    no_entities: "Update entities not found",
     all_current: "All up to date",
     current_unreachable: "Up to date \xB7 {n} unreachable",
     pending_count: "{n} waiting for an update",
@@ -1194,7 +1197,13 @@ var en_default = {
     read_only: "Read only",
     read_only_helper: "The card gets no buttons. Meant for a static dashboard, such as a kiosk screen without touch.",
     title: "Title",
-    title_helper: "Left empty, the title shown is Updates. If a space is set as its content, the title is hidden.",
+    title_helper: "Left empty, the title shown is {title}. If a space is set as its content, the title is hidden. In place of a hidden title, the status of the updates is shown.",
+    icon_mode: "Icon",
+    icon_mode_auto: "Automatic",
+    icon_mode_custom: "Custom",
+    icon: "Custom icon",
+    icon_helper: "Left empty, no icon is shown",
+    icon_color: "Colour the icon by state",
     kind_filter: "Automatic",
     kind_filter_helper: "Updates by integration and area. New entities appear on the card by themselves.",
     kind_list: "Chosen entities",
@@ -1271,7 +1280,10 @@ var fi_default = {
     invalid_when_quiet: "Virheellinen when_quiet. Sen on oltava groups, tiles tai line.",
     invalid_layout: "Virheellinen layout. Sen on oltava full tai line.",
     invalid_read_only: "Virheellinen read_only. Sen on oltava true tai false.",
-    no_entities: "P\xE4ivitysentiteettej\xE4 ei l\xF6ytynyt",
+    invalid_icon_mode: "Virheellinen icon_mode. Sen on oltava auto tai custom.",
+    invalid_icon_color: "Virheellinen icon_color. Sen on oltava true tai false.",
+    add_entities: "Lis\xE4\xE4 entiteetit kortin asetuksista",
+    no_entities: "P\xE4ivitysentiteettej\xE4 ei l\xF6ydy",
     all_current: "Kaikki ajan tasalla",
     current_unreachable: "Ajan tasalla \xB7 {n} ei tavoitettavissa",
     pending_count: "{n} odottaa p\xE4ivityst\xE4",
@@ -1316,7 +1328,13 @@ var fi_default = {
     read_only: "Vain luku",
     read_only_helper: "Kortille ei lis\xE4t\xE4 painikkeita. Tarkoitettu staattiselle kojelaudalle, esim. kioskin\xE4yt\xF6lle, joka ei tue kosketusta.",
     title: "Otsikko",
-    title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n P\xE4ivitykset. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan.",
+    title_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 otsikkona n\xE4ytet\xE4\xE4n {title}. Jos sis\xE4ll\xF6ksi asetetaan v\xE4lily\xF6nti, otsikko piilotetaan. Piilotetun otsikon paikalla n\xE4ytet\xE4\xE4n p\xE4ivitysten tilanne.",
+    icon_mode: "Kuvake",
+    icon_mode_auto: "Automaattinen",
+    icon_mode_custom: "Oma",
+    icon: "Oma kuvake",
+    icon_helper: "Tyhj\xE4ksi j\xE4tettyn\xE4 kuvaketta ei n\xE4ytet\xE4",
+    icon_color: "V\xE4rit\xE4 kuvake tilan mukaan",
     kind_filter: "Automaattinen",
     kind_filter_helper: "P\xE4ivitykset integraation ja alueen mukaan. Uudet entiteetit ilmestyv\xE4t kortille automaattisesti.",
     kind_list: "Valitut entiteetit",
@@ -1415,6 +1433,10 @@ function browserLanguage() {
 
 // src/types.ts
 var LAYOUTS = ["full", "line"];
+var ICON_MODES = ["auto", "custom"];
+function iconModeOf(config) {
+  return config.icon_mode ?? (config.icon ? "custom" : "auto");
+}
 var WHEN_QUIET = ["groups", "tiles", "line"];
 
 // src/updates.ts
@@ -1439,6 +1461,10 @@ function areaOf(hass, entityId) {
 function listed(source) {
   const seen = /* @__PURE__ */ new Set();
   return (source.entities ?? []).map((item) => typeof item === "string" ? { entity: item } : item).filter((item) => !!item?.entity && !seen.has(item.entity) && !!seen.add(item.entity));
+}
+function listedEntities(config) {
+  const groups = groupConfigs(config);
+  return groups.every((group) => group.entities !== void 0) ? [...new Set(groups.flatMap((group) => listed(group).map((item) => item.entity)))] : void 0;
 }
 function groupEntities(hass, group) {
   if (group.entities !== void 0) {
@@ -1711,13 +1737,23 @@ var UpdatesCardEditor = class extends i4 {
   render() {
     if (!this.hass) return A;
     const line = this.config.layout === "line";
+    const customIcon = iconModeOf(this.config) === "custom";
     return b2`${this.form(
-      [layoutField(LAYOUTS, (key) => this.text(key)), ...line ? [] : [{ name: "title", selector: { text: {} } }]],
-      { layout: this.config.layout ?? LAYOUTS[0], title: this.config.title },
-      (value) => this.setTop({
-        layout: value.layout,
-        ...line ? {} : { title: value.title }
-      })
+      [
+        layoutField(LAYOUTS, (key) => this.text(key)),
+        ...line ? [] : [{ name: "title", selector: { text: {} } }],
+        dropdown("icon_mode", ICON_MODES, (key) => this.text(key)),
+        ...customIcon ? [{ name: "icon", selector: { icon: {} } }] : [],
+        ...customIcon && !this.config.icon ? [] : [{ name: "icon_color", selector: { boolean: {} } }]
+      ],
+      {
+        layout: this.config.layout ?? LAYOUTS[0],
+        title: this.config.title,
+        icon_mode: iconModeOf(this.config),
+        icon: this.config.icon,
+        icon_color: this.config.icon_color ?? true
+      },
+      (value) => this.setTop(value)
     )}
         ${this.groupList()}
         ${this.form(
@@ -1981,6 +2017,12 @@ var UpdatesCardEditor = class extends i4 {
     if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
     if (config.layout === LAYOUTS[0]) delete config.layout;
     if (!config.read_only) delete config.read_only;
+    if (config.icon_mode === ICON_MODES[0]) {
+      delete config.icon_mode;
+      delete config.icon;
+    }
+    if (!config.icon) delete config.icon;
+    if (config.icon_color !== false) delete config.icon_color;
     if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
     this.config = config;
     this.typing.changed(typed);
@@ -1992,7 +2034,7 @@ var UpdatesCardEditor = class extends i4 {
     return translate(this.language(), key);
   }
   helper(name) {
-    return helperOf((key) => this.text(key), name);
+    return helperOf((key) => this.text(key), name, this.text("common.title"));
   }
   language() {
     return this.hass?.locale?.language ?? this.hass?.language ?? browserLanguage();
@@ -2129,8 +2171,9 @@ var lookScroll = /* @__PURE__ */ (() => i`
         overflow-y: auto;
         scrollbar-gutter: stable;
         scrollbar-color: auto;
-        margin-inline-end: calc((var(--look-pad, 16px) + var(--look-bar, 0px)) / -2);
-        padding-inline-end: max(0px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        --look-before-bar: max(4px, (var(--look-pad, 16px) - var(--look-bar, 0px)) / 2);
+        margin-inline-end: calc(-1 * (var(--look-before-bar) + var(--look-bar, 0px)));
+        padding-inline-end: var(--look-before-bar);
     }
 
     .look-scroll::-webkit-scrollbar {
@@ -2180,9 +2223,11 @@ var lookLine = /* @__PURE__ */ (() => i`
     }
 
     /* A line inside a card of 56 px, rather than the card itself, has what the card's border leaves, or it runs past the
-       card's inside and its content sits below the middle. */
+       card's inside and its content sits below the middle. A panel view and some themes set the border's width to a 0
+       without a unit, which makes the sum invalid, so the least height fills the card where a line has no disc. */
     .look-line.look-line-inset {
         height: calc(56px - 2 * var(--ha-card-border-width, 1px));
+        min-height: min(56px, 100%);
     }
 
     .look-line-main {
@@ -2315,6 +2360,205 @@ function measureLine(root, drawn) {
   const rest = empty2(long) || !cut(long) ? "words" : !empty2(short) && !cut(short) ? "icons" : "none";
   return { rest, label };
 }
+var PROBLEM_ICONS = {
+  /** Nothing has been chosen in the card's settings yet. */
+  setup: "mdi:cog-outline",
+  /** What is chosen doesn't exist, or the card can't draw it. */
+  missing: "mdi:help-circle-outline",
+  /** It exists, but has no data right now. */
+  unavailable: "mdi:cloud-off-outline"
+};
+var IDS_GAP_PX = 6;
+var IDS_EDGE_PX = 8;
+var lookMessage = /* @__PURE__ */ (() => i`
+    .look-message {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+        font-size: 13px;
+        line-height: 18px;
+        color: var(--secondary-text-color);
+        --mdc-icon-size: 20px;
+    }
+
+    .look-message > ha-icon {
+        flex: none;
+        display: flex;
+    }
+
+    .look-message-text {
+        min-width: 0;
+        overflow-wrap: anywhere;
+    }
+
+    .look-header + .look-message:not(.look-middle) {
+        margin-top: 8px;
+    }
+
+    .look-message.look-middle {
+        flex: 1 1 auto;
+        box-sizing: border-box;
+        justify-content: center;
+        text-align: center;
+    }
+
+    .look-message.look-middle:not(.look-beside) {
+        flex-direction: column;
+        gap: 6px;
+        --mdc-icon-size: 24px;
+    }
+
+    .look-plot > .look-message.look-middle {
+        position: absolute;
+        inset: 0;
+        padding: 0 12px;
+    }
+
+    /* Beside its icon the text has one line, and the button after it stays whole. */
+    .look-message.look-beside .look-message-text {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .look-message.look-beside .look-message-words {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    /* A 24 px target that leaves the line 18 px high. */
+    .look-ids-button {
+        flex: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        box-sizing: border-box;
+        width: 24px;
+        height: 24px;
+        margin: -3px 0;
+        padding: 0;
+        border: 0;
+        border-radius: 50%;
+        vertical-align: middle;
+        line-height: 0;
+        background: none;
+        color: inherit;
+        cursor: pointer;
+        --mdc-icon-size: 16px;
+    }
+
+    .look-ids-button ha-icon {
+        display: flex;
+    }
+
+    .look-ids-button.look-pinned {
+        background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+    }
+
+    .look-ids-button:focus-visible {
+        outline: 2px solid var(--primary-color);
+    }
+
+    @media (hover: hover) {
+        .look-ids-button:hover {
+            background: color-mix(in srgb, var(--secondary-text-color) 16%, transparent);
+        }
+    }
+
+    /* The tooltip's box, in the top layer, where no card clips it. */
+    .look-ids {
+        position: fixed;
+        inset: auto;
+        margin: 0;
+        box-sizing: border-box;
+        max-width: calc(100vw - 16px);
+        padding: 6px 8px;
+        border-radius: 8px;
+        border: 1px solid var(--divider-color, rgba(127, 127, 127, 0.25));
+        background: var(--card-background-color, #fff);
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+        color: var(--primary-text-color);
+        font-size: 11px;
+        line-height: 15px;
+        text-align: start;
+        overflow-wrap: anywhere;
+        user-select: text;
+    }
+`)();
+var shownIds;
+function hideIds() {
+  shownIds?.togglePopover(false);
+}
+function showIds(button) {
+  const popup = button.nextElementSibling;
+  popup.togglePopover(true);
+  const at = button.getBoundingClientRect();
+  const { offsetWidth: width, offsetHeight: height } = popup;
+  const left = Math.min(at.left + at.width / 2 - width / 2, window.innerWidth - width - IDS_EDGE_PX);
+  const above = at.top - IDS_GAP_PX - height;
+  popup.style.left = `${Math.max(left, IDS_EDGE_PX)}px`;
+  popup.style.top = `${above >= IDS_EDGE_PX ? above : at.bottom + IDS_GAP_PX}px`;
+  shownIds = popup;
+  window.addEventListener("scroll", hideIds, true);
+}
+function enterIds(event) {
+  const button = event.currentTarget;
+  button.popoverTargetElement = button.nextElementSibling;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) showIds(button);
+}
+function leaveIds(event) {
+  const button = event.currentTarget;
+  if (event.pointerType === "mouse" && !button.classList.contains("look-pinned")) {
+    button.nextElementSibling.togglePopover(false);
+  }
+}
+function pinIds(event) {
+  event.preventDefault();
+  event.stopPropagation();
+  const button = event.currentTarget;
+  if (button.classList.toggle("look-pinned")) showIds(button);
+  else button.nextElementSibling.togglePopover(false);
+}
+function closingIds(event) {
+  if (event.newState !== "closed") return;
+  const popup = event.currentTarget;
+  popup.previousElementSibling?.classList.remove("look-pinned");
+  if (shownIds === popup) {
+    shownIds = void 0;
+    window.removeEventListener("scroll", hideIds, true);
+  }
+}
+function idsInfo(ids) {
+  return b2`<button
+            class="look-ids-button"
+            type="button"
+            aria-label=${ids.join(", ")}
+            @pointerenter=${enterIds}
+            @pointerleave=${leaveIds}
+            @click=${pinIds}
+        >
+            <ha-icon icon="mdi:information-outline"></ha-icon>
+        </button>
+        <div class="look-ids" popover="auto" @beforetoggle=${closingIds} @click=${(event) => event.stopPropagation()}>
+            ${ids.map((id) => b2`<div>${id}</div>`)}
+        </div>`;
+}
+function message(classes, icon, text, ids) {
+  return b2`<div class="look-message ${classes}">
+        <ha-icon icon=${icon}></ha-icon>
+        <div class="look-message-text">
+            <span class="look-message-words" title=${classes.includes("look-beside") ? text : A}>${text}</span>
+            ${ids.length ? idsInfo(ids) : A}
+        </div>
+    </div>`;
+}
+function problem(kind, text, { ids = [], beside = false } = {}) {
+  return message(beside ? "look-middle look-beside" : "look-middle", PROBLEM_ICONS[kind], text, ids);
+}
 
 // src/updates-card.ts
 console.info(
@@ -2351,6 +2595,7 @@ var HEADER_ICONS = {
   running: "mdi:sync",
   failed: "mdi:alert-circle-outline"
 };
+var STATELESS_ICON = "mdi:update";
 function startOf(row) {
   return { from: row.installed, to: row.latest, software: row.software, softwareKey: row.softwareKey };
 }
@@ -2404,7 +2649,7 @@ var UpdatesCard = class extends i4 {
     new ScrollFade(
       this,
       () => this.renderRoot.querySelectorAll(".list"),
-      () => this.config?.hide_scrollbar ? "fade" : "both"
+      () => this.config?.hide_scrollbar === true
     );
   }
   static getConfigElement() {
@@ -2441,6 +2686,12 @@ var UpdatesCard = class extends i4 {
     }
     if (config.read_only != null && typeof config.read_only !== "boolean") {
       throw new Error(translate(browserLanguage(), "common.invalid_read_only"));
+    }
+    if (config.icon_mode != null && !ICON_MODES.includes(config.icon_mode)) {
+      throw new Error(translate(browserLanguage(), "common.invalid_icon_mode"));
+    }
+    if (config.icon_color != null && typeof config.icon_color !== "boolean") {
+      throw new Error(translate(browserLanguage(), "common.invalid_icon_color"));
     }
     this.config = normalizeConfig(config);
   }
@@ -2544,6 +2795,7 @@ var UpdatesCard = class extends i4 {
     const style = getComputedStyle(card);
     const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
     if (!list) {
+      card.style.minHeight = "";
       const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
       card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX2)}px`;
       return;
@@ -2773,13 +3025,7 @@ var UpdatesCard = class extends i4 {
     const title = this.config.title ?? this.text("common.title");
     const all = new Map(this.groupList.flatMap((g2) => g2.rows.map((r6) => [r6.entity_id, r6])));
     if (this.groupList.every((g2) => g2.entities.length === 0)) {
-      if (this.config.layout === "line") {
-        return this.renderLine(void 0, A, { main: this.text("common.no_entities"), parts: [] });
-      }
-      return b2`<ha-card style=${this.cardStyle()}>
-                <div class="look-header hd"><div class="look-title hd-title" title=${title}>${title}</div></div>
-                <div class="message">${this.text("common.no_entities")}</div>
-            </ha-card>`;
+      return this.renderProblem(title);
     }
     const shown = new Map([...all.values()].map((row) => [row.entity_id, this.shown(row)]));
     const active = [...shown.values()].filter((s5) => s5.status !== "pending" || s5.row.pending);
@@ -2832,15 +3078,29 @@ var UpdatesCard = class extends i4 {
             </ha-card>
         `;
   }
-  /**
-   * The line: the state's disc, the status in words in its colour, the rest after it, and the header's button. Without
-   * a state, as when no entity was found, it has no disc and says so quietly, as the full card does.
-   */
+  /** Without an entity to show: that none is chosen yet, or that none was found, with the IDs of those listed. */
+  renderProblem(title) {
+    const line = this.config.layout === "line";
+    const ids = listedEntities(this.config);
+    const text = ids?.length === 0 ? problem("setup", this.text("common.add_entities"), { beside: line }) : problem("missing", this.text("common.no_entities"), { ids, beside: line });
+    if (line) {
+      return b2`<ha-card class="look-line">${text}</ha-card>`;
+    }
+    const icon = this.headerIcon();
+    return b2`<ha-card class=${this.cardClass()} style=${this.cardStyle()}>
+            ${icon === A && this.untitled() ? A : b2`<div class="look-header hd">
+                          ${icon}
+                          <div class="look-title hd-title" title=${title}>${title}</div>
+                      </div>`}
+            ${text}
+        </ha-card>`;
+  }
+  /** The line: the state's disc, the status in words in its colour, the rest after it, and the header's button. */
   renderLine(state, action, { main, parts }) {
     const classes = ["as-line", "look-line", `look-fit-${this.lineFit.rest}`, this.lineFit.label ? "" : "look-line-iconic"];
     return b2`<ha-card class=${classes.join(" ")}>
-            ${state ? this.headerIcon(state) : A}
-            <span class="look-line-main line-tone ${state ?? "muted"}" title=${main}>${main}</span>
+            ${this.headerIcon(state)}
+            <span class="look-line-main line-tone ${state}" title=${main}>${main}</span>
             ${lineRest(parts, this.lineFit)} ${action}
         </ha-card>`;
   }
@@ -2923,10 +3183,19 @@ var UpdatesCard = class extends i4 {
             ${this.text(open ? "common.hide" : "common.show")}
         </button>`;
   }
-  /** The icon before the title, which tells at a glance what the status line under it says. */
+  /**
+   * The icon before the title, which tells at a glance what the status line under it says: its picture unless the user
+   * has chosen one, and its colour unless the user has turned it off.
+   */
   headerIcon(state) {
-    return b2`<span class="look-disc hd-icon ${state}"
-            ><ha-icon class=${state === "running" ? "spin" : ""} icon=${HEADER_ICONS[state]}></ha-icon
+    const { icon, icon_color: color } = this.config;
+    const custom = iconModeOf(this.config) === "custom";
+    if (custom && !icon) {
+      return A;
+    }
+    const picture = custom ? icon : state ? HEADER_ICONS[state] : STATELESS_ICON;
+    return b2`<span class="look-disc hd-icon ${color === false ? "" : state ?? ""}"
+            ><ha-icon class=${!custom && state === "running" ? "spin" : ""} icon=${picture}></ha-icon
         ></span>`;
   }
   /**
@@ -3388,6 +3657,7 @@ var UpdatesCard = class extends i4 {
     return [
       lookHeader,
       lookLine,
+      lookMessage,
       lookScroll,
       i`
                 /* A column held to its rows: the header and the bottom line stay put and the list scrolls. */
@@ -3436,8 +3706,7 @@ var UpdatesCard = class extends i4 {
                 }
 
                 /* The disc before the title takes the colour of the card's state. Green is for nothing to do. */
-                .hd-icon,
-                .line-tone {
+                :is(.hd-icon, .line-tone).current {
                     --look-state: var(--success-color, #43a047);
                 }
 
@@ -3457,10 +3726,6 @@ var UpdatesCard = class extends i4 {
                    when_quiet's line already is. */
                 .line-tone {
                     color: var(--look-state);
-                }
-
-                .line-tone.muted {
-                    color: var(--secondary-text-color);
                 }
 
                 .as-line .warns {
@@ -3495,12 +3760,6 @@ var UpdatesCard = class extends i4 {
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
-                }
-
-                .message {
-                    margin-top: 8px;
-                    font-size: 13px;
-                    color: var(--secondary-text-color);
                 }
 
                 /* The card's one call to action, so it looks like one on any theme. */
@@ -3573,6 +3832,26 @@ var UpdatesCard = class extends i4 {
                     margin-top: 10px;
                     margin-inline-start: calc(-1 * var(--uc-tint));
                     padding-inline-start: var(--uc-tint);
+                }
+
+                /*
+                 * The scrollbar starts and ends where the list's content does: at a panel's edge, and otherwise at the
+                 * text of the first and last rows, whose paddings the track leaves out.
+                 */
+                .list::-webkit-scrollbar-track {
+                    margin-block: 4px;
+                }
+
+                .list:has(.quiet-sum)::-webkit-scrollbar-track {
+                    margin-block: 13px;
+                }
+
+                .list:has(.group:last-child > :is(.report, .fold.open):last-child)::-webkit-scrollbar-track {
+                    margin-bottom: 8px;
+                }
+
+                .list:has(.grp-h)::-webkit-scrollbar-track {
+                    margin-block: 0;
                 }
 
                 /* Following its content, the list is as tall as its rows, up to the height the config gives it. */
