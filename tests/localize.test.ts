@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { LANGUAGE_CODES, translate } from "../src/localize/localize";
-import { LAYOUTS, WHEN_QUIET } from "../src/types";
+import { ICON_MODES, LAYOUTS, WHEN_QUIET } from "../src/types";
 
 // The tests run from the repository root.
 const FOLDER = join(process.cwd(), "src", "localize", "languages");
@@ -44,7 +44,11 @@ describe("languages", () => {
         expect(named.length).toBeGreaterThan(20);
         // A count's key is named without its plural ending.
         // The editor's choices are put together from their values.
-        named.push(...LAYOUTS.map((layout) => `editor.layout_${layout}`), ...WHEN_QUIET.map((mode) => `editor.when_quiet_${mode}`));
+        named.push(
+            ...LAYOUTS.map((layout) => `editor.layout_${layout}`),
+            ...WHEN_QUIET.map((mode) => `editor.when_quiet_${mode}`),
+            ...ICON_MODES.map((mode) => `editor.icon_mode_${mode}`),
+        );
         const missing = [...new Set(named)].filter((key) => !english.includes(key) && !english.includes(`${key}_other`));
         expect(missing).toEqual([]);
     });

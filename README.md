@@ -49,15 +49,18 @@ a problem sensor that says something needs attention.
 
 Every option can be set in the card's visual editor, except the three [set in YAML only](#options-set-in-yaml-only).
 
-| Name             | Type    | Description                                                                                                                                                                                                                     | Default                            |
-| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------- |
-| `layout`         | string  | `full`, or `line` for a single row ([Line](#line))                                                                                                                                                                              | `full`                             |
-| `read_only`      | boolean | No buttons, for a dashboard nobody touches, such as a kiosk. A row still opens its entity's dialog                                                                                                                              | `false`                            |
-| `title`          | string  | The card's title. Set to a space, or empty (`""`) in YAML, the card has none, and its status line takes the title's place beside the icon. Cleared in the editor, it is the default again                                       | "Updates" in the viewer's language |
-| `groups`         | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                    |
-| `install_action` | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                    |
-| `when_quiet`     | string  | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                           |
-| `list_rows`      | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                |
+| Name             | Type    | Description                                                                                                                                                                                                                     | Default                                   |
+| ---------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------- |
+| `layout`         | string  | `full`, or `line` for a single row ([Line](#line))                                                                                                                                                                              | `full`                                    |
+| `read_only`      | boolean | No buttons, for a dashboard nobody touches, such as a kiosk. A row still opens its entity's dialog                                                                                                                              | `false`                                   |
+| `title`          | string  | The card's title. Set to a space, or empty (`""`) in YAML, the card has none, and its status line takes the title's place beside the icon. Cleared in the editor, it is the default again                                       | "Updates" in the viewer's language        |
+| `icon_mode`      | string  | `auto` is the icon of the card's state (below). `custom` is `icon`, and no icon without one                                                                                                                                     | `custom` with an `icon`, otherwise `auto` |
+| `icon`           | string  | An icon of your own, with `icon_mode: custom`                                                                                                                                                                                   |                                           |
+| `icon_color`     | boolean | Whether the icon takes the colour of the card's state                                                                                                                                                                           | `true`                                    |
+| `groups`         | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                           |
+| `install_action` | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                           |
+| `when_quiet`     | string  | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                                  |
+| `list_rows`      | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                       |
 
 ### Options set in YAML only
 
@@ -122,7 +125,8 @@ devices are on when they all run the same software on the same one.
 **The icon before the title** tells the card's state at a glance, in the theme's colours. It is a check while nothing
 waits, an arrow while updates do, a spinning one while something installs, and a red alert after an install that
 failed. With nothing waiting it turns into an orange minus sign while a device is unreachable. When only a problem
-sensor is on, it is an orange alert.
+sensor is on, it is an orange alert. An `icon` of your own stays the same and only its colour tells the state, and with
+`icon_color: false` the icon has no state's colour.
 
 **Updates waiting.** Each group shows the rows with an update, with the version installed and the one available. A
 line at the bottom opens the rest. Three or more rows of a group that update the same software to the same version

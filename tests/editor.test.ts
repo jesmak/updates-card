@@ -163,6 +163,35 @@ describe("the layout and read only", () => {
     });
 });
 
+describe("the icon's settings", () => {
+    afterEach(() => {
+        document.body.innerHTML = "";
+    });
+
+    it("offer the picker for a custom icon and the colour while there is one, and leave the defaults out", async () => {
+        const element = new UpdatesCardEditor();
+        element.hass = fakeHass([]);
+        element.setConfig({ type: "custom:updates-card" });
+        let sent: UpdatesCardConfig | undefined;
+        element.addEventListener("config-changed", (event) => (sent = (event as CustomEvent<{ config: UpdatesCardConfig }>).detail.config));
+        document.body.append(element);
+        await element.updateComplete;
+        const form = element.shadowRoot!.querySelector("ha-form") as unknown as HTMLElement & { schema: { name: string }[]; data: object };
+        const fields = () => form.schema.map((entry) => entry.name).filter((name) => name.startsWith("icon"));
+        const set = async (value: object) => {
+            form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { ...form.data, ...value } } }));
+            await element.updateComplete;
+            return sent;
+        };
+        expect(fields()).toEqual(["icon_mode", "icon_color"]);
+        expect(await set({ icon_mode: "custom" })).toEqual({ type: "custom:updates-card", icon_mode: "custom" });
+        expect(fields()).toEqual(["icon_mode", "icon"]);
+        expect(await set({ icon: "mdi:chip" })).toEqual({ type: "custom:updates-card", icon_mode: "custom", icon: "mdi:chip" });
+        expect(fields()).toEqual(["icon_mode", "icon", "icon_color"]);
+        expect(await set({ icon_mode: "auto", icon_color: false })).toEqual({ type: "custom:updates-card", icon_color: false });
+    });
+});
+
 describe("sending", () => {
     afterEach(() => {
         vi.useRealTimers();

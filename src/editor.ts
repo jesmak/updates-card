@@ -1,5 +1,5 @@
 /**
- * The card's visual editor: the layout and the title, the groups each opening its own settings under it, the action that
+ * The card's visual editor: the layout, the title and the icon, the groups each opening its own settings under it, the action that
  * updates everything, what the card shows while nothing waits, the list's greatest height and read only. The line leaves
  * out the title, what it shows while nothing waits and the list's height. The card's height in rows or pixels, for a view
  * with no layout tab, and hiding the scrollbar are set in YAML only.
@@ -27,7 +27,7 @@ import type { ItemRow } from "./editor-parts";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
 import type { EntityConfig, GroupConfig, UpdatesCardConfig } from "./types";
-import { LAYOUTS, WHEN_QUIET } from "./types";
+import { ICON_MODES, LAYOUTS, WHEN_QUIET, iconModeOf } from "./types";
 import { ATTRIBUTES_BY_KIND, kindOf, normalizeConfig, updateIntegrations } from "./updates";
 
 interface SchemaEntry {
@@ -108,14 +108,23 @@ export class UpdatesCardEditor extends LitElement {
         if (!this.hass) return nothing;
         // The line has no title, and while nothing waits it says so in words, whatever when_quiet says.
         const line = this.config.layout === "line";
+        const customIcon = iconModeOf(this.config) === "custom";
         return html`${this.form(
-            [layoutField(LAYOUTS, (key) => this.text(key)), ...(line ? [] : [{ name: "title", selector: { text: {} } }])],
-            { layout: this.config.layout ?? LAYOUTS[0], title: this.config.title },
-            (value) =>
-                this.setTop({
-                    layout: value.layout as UpdatesCardConfig["layout"],
-                    ...(line ? {} : { title: value.title as string | undefined }),
-                }),
+            [
+                layoutField(LAYOUTS, (key) => this.text(key)),
+                ...(line ? [] : [{ name: "title", selector: { text: {} } }]),
+                dropdown("icon_mode", ICON_MODES, (key) => this.text(key)),
+                ...(customIcon ? [{ name: "icon", selector: { icon: {} } }] : []),
+                ...(customIcon && !this.config.icon ? [] : [{ name: "icon_color", selector: { boolean: {} } }]),
+            ],
+            {
+                layout: this.config.layout ?? LAYOUTS[0],
+                title: this.config.title,
+                icon_mode: iconModeOf(this.config),
+                icon: this.config.icon,
+                icon_color: this.config.icon_color ?? true,
+            },
+            (value) => this.setTop(value),
         )}
         ${this.groupList()}
         ${this.form(
@@ -408,6 +417,13 @@ export class UpdatesCardEditor extends LitElement {
         if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
         if (config.layout === LAYOUTS[0]) delete config.layout;
         if (!config.read_only) delete config.read_only;
+        // A custom icon left empty is no icon, so the mode is kept whenever it is custom. Automatic is the default, and has no icon.
+        if (config.icon_mode === ICON_MODES[0]) {
+            delete config.icon_mode;
+            delete config.icon;
+        }
+        if (!config.icon) delete config.icon;
+        if (config.icon_color !== false) delete config.icon_color;
         if (config.list_rows == null || config.list_rows === DEFAULT_LIST_ROWS) delete config.list_rows;
         this.config = config;
         this.typing.changed(typed);
@@ -422,7 +438,7 @@ export class UpdatesCardEditor extends LitElement {
     }
 
     private helper(name: string): string | undefined {
-        return helperOf((key) => this.text(key), name);
+        return helperOf((key) => this.text(key), name, this.text("common.title"));
     }
 
     private language(): string {

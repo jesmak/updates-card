@@ -18,7 +18,7 @@ import { ScrollFade, fadeStyles } from "./fade";
 import "./editor";
 import type { HomeAssistant } from "./hass";
 import { browserLanguage, translate } from "./localize/localize";
-import { lineRest, lookHeader, lookLine, lookScroll, markBar, measureLine, revealIn } from "./look";
+import { lineRest, lookHeader, lookLine, lookMessage, lookScroll, markBar, measureLine, problem, revealIn } from "./look";
 import type { LineFit, LinePart } from "./look";
 import {
     cardSize,
@@ -33,9 +33,9 @@ import {
     validRows,
     wholeRows,
 } from "./list-size";
-import { LAYOUTS, WHEN_QUIET } from "./types";
+import { ICON_MODES, LAYOUTS, WHEN_QUIET, iconModeOf } from "./types";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
-import { bunchesOf, groupsOf, normalizeConfig, scriptOf, statusOf } from "./updates";
+import { bunchesOf, groupsOf, listedEntities, normalizeConfig, scriptOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
 
 console.info(
@@ -102,6 +102,9 @@ const HEADER_ICONS: Record<HeaderState, string> = {
     running: "mdi:sync",
     failed: "mdi:alert-circle-outline",
 };
+
+/** The card's own icon while it has no state, as when none of its entities was found. */
+const STATELESS_ICON = "mdi:update";
 
 /** A row as shown: a finished one keeps the version it moved from, so it stays with its bunch. */
 interface Shown {
@@ -171,7 +174,7 @@ export class UpdatesCard extends LitElement {
         new ScrollFade(
             this,
             () => this.renderRoot.querySelectorAll<HTMLElement>(".list"),
-            () => (this.config?.hide_scrollbar ? "fade" : "both"),
+            () => this.config?.hide_scrollbar === true,
         );
     }
 
@@ -218,6 +221,12 @@ export class UpdatesCard extends LitElement {
         }
         if (config.read_only != null && typeof config.read_only !== "boolean") {
             throw new Error(translate(browserLanguage(), "common.invalid_read_only"));
+        }
+        if (config.icon_mode != null && !ICON_MODES.includes(config.icon_mode)) {
+            throw new Error(translate(browserLanguage(), "common.invalid_icon_mode"));
+        }
+        if (config.icon_color != null && typeof config.icon_color !== "boolean") {
+            throw new Error(translate(browserLanguage(), "common.invalid_icon_color"));
         }
         this.config = normalizeConfig(config);
     }
@@ -331,6 +340,8 @@ export class UpdatesCard extends LitElement {
         const style = getComputedStyle(card);
         const foot = px(style.paddingBottom) + px(style.borderBottomWidth);
         if (!list) {
+            // A message fills the card, so the card is measured without the height it was given the last time.
+            card.style.minHeight = "";
             const end = card.lastElementChild?.getBoundingClientRect().bottom ?? box.top;
             card.style.minHeight = `${wholeRows(end - box.top + foot - SLACK_PX)}px`;
             return;
@@ -624,13 +635,7 @@ export class UpdatesCard extends LitElement {
         const all = new Map(this.groupList.flatMap((g) => g.rows.map((r) => [r.entity_id, r] as const)));
         // A group may hold only problem sensors that are off, which have no rows and mean all is well.
         if (this.groupList.every((g) => g.entities.length === 0)) {
-            if (this.config.layout === "line") {
-                return this.renderLine(undefined, nothing, { main: this.text("common.no_entities"), parts: [] });
-            }
-            return html`<ha-card style=${this.cardStyle()}>
-                <div class="look-header hd"><div class="look-title hd-title" title=${title}>${title}</div></div>
-                <div class="message">${this.text("common.no_entities")}</div>
-            </ha-card>`;
+            return this.renderProblem(title);
         }
         const shown = new Map([...all.values()].map((row) => [row.entity_id, this.shown(row)] as const));
         const active = [...shown.values()].filter((s) => s.status !== "pending" || s.row.pending);
@@ -702,19 +707,37 @@ export class UpdatesCard extends LitElement {
         `;
     }
 
-    /**
-     * The line: the state's disc, the status in words in its colour, the rest after it, and the header's button. Without
-     * a state, as when no entity was found, it has no disc and says so quietly, as the full card does.
-     */
-    private renderLine(
-        state: HeaderState | undefined,
-        action: unknown,
-        { main, parts }: { main: string; parts: LinePart[] },
-    ): TemplateResult {
+    /** Without an entity to show: that none is chosen yet, or that none was found, with the IDs of those listed. */
+    private renderProblem(title: string): TemplateResult {
+        const line = this.config!.layout === "line";
+        const ids = listedEntities(this.config!);
+        const text =
+            ids?.length === 0
+                ? problem("setup", this.text("common.add_entities"), { beside: line })
+                : problem("missing", this.text("common.no_entities"), { ids, beside: line });
+        if (line) {
+            return html`<ha-card class="look-line">${text}</ha-card>`;
+        }
+        const icon = this.headerIcon();
+        return html`<ha-card class=${this.cardClass()} style=${this.cardStyle()}>
+            ${
+                icon === nothing && this.untitled()
+                    ? nothing
+                    : html`<div class="look-header hd">
+                          ${icon}
+                          <div class="look-title hd-title" title=${title}>${title}</div>
+                      </div>`
+            }
+            ${text}
+        </ha-card>`;
+    }
+
+    /** The line: the state's disc, the status in words in its colour, the rest after it, and the header's button. */
+    private renderLine(state: HeaderState, action: unknown, { main, parts }: { main: string; parts: LinePart[] }): TemplateResult {
         const classes = ["as-line", "look-line", `look-fit-${this.lineFit.rest}`, this.lineFit.label ? "" : "look-line-iconic"];
         return html`<ha-card class=${classes.join(" ")}>
-            ${state ? this.headerIcon(state) : nothing}
-            <span class="look-line-main line-tone ${state ?? "muted"}" title=${main}>${main}</span>
+            ${this.headerIcon(state)}
+            <span class="look-line-main line-tone ${state}" title=${main}>${main}</span>
             ${lineRest(parts, this.lineFit)} ${action}
         </ha-card>`;
     }
@@ -826,10 +849,19 @@ export class UpdatesCard extends LitElement {
         </button>`;
     }
 
-    /** The icon before the title, which tells at a glance what the status line under it says. */
-    private headerIcon(state: HeaderState): TemplateResult {
-        return html`<span class="look-disc hd-icon ${state}"
-            ><ha-icon class=${state === "running" ? "spin" : ""} icon=${HEADER_ICONS[state]}></ha-icon
+    /**
+     * The icon before the title, which tells at a glance what the status line under it says: its picture unless the user
+     * has chosen one, and its colour unless the user has turned it off.
+     */
+    private headerIcon(state?: HeaderState): TemplateResult | typeof nothing {
+        const { icon, icon_color: color } = this.config!;
+        const custom = iconModeOf(this.config!) === "custom";
+        if (custom && !icon) {
+            return nothing;
+        }
+        const picture = custom ? icon : state ? HEADER_ICONS[state] : STATELESS_ICON;
+        return html`<span class="look-disc hd-icon ${color === false ? "" : (state ?? "")}"
+            ><ha-icon class=${!custom && state === "running" ? "spin" : ""} icon=${picture!}></ha-icon
         ></span>`;
     }
 
@@ -1350,6 +1382,7 @@ export class UpdatesCard extends LitElement {
         return [
             lookHeader,
             lookLine,
+            lookMessage,
             lookScroll,
             css`
                 /* A column held to its rows: the header and the bottom line stay put and the list scrolls. */
@@ -1398,8 +1431,7 @@ export class UpdatesCard extends LitElement {
                 }
 
                 /* The disc before the title takes the colour of the card's state. Green is for nothing to do. */
-                .hd-icon,
-                .line-tone {
+                :is(.hd-icon, .line-tone).current {
                     --look-state: var(--success-color, #43a047);
                 }
 
@@ -1419,10 +1451,6 @@ export class UpdatesCard extends LitElement {
                    when_quiet's line already is. */
                 .line-tone {
                     color: var(--look-state);
-                }
-
-                .line-tone.muted {
-                    color: var(--secondary-text-color);
                 }
 
                 .as-line .warns {
@@ -1457,12 +1485,6 @@ export class UpdatesCard extends LitElement {
                     white-space: nowrap;
                     overflow: hidden;
                     text-overflow: ellipsis;
-                }
-
-                .message {
-                    margin-top: 8px;
-                    font-size: 13px;
-                    color: var(--secondary-text-color);
                 }
 
                 /* The card's one call to action, so it looks like one on any theme. */
@@ -1535,6 +1557,26 @@ export class UpdatesCard extends LitElement {
                     margin-top: 10px;
                     margin-inline-start: calc(-1 * var(--uc-tint));
                     padding-inline-start: var(--uc-tint);
+                }
+
+                /*
+                 * The scrollbar starts and ends where the list's content does: at a panel's edge, and otherwise at the
+                 * text of the first and last rows, whose paddings the track leaves out.
+                 */
+                .list::-webkit-scrollbar-track {
+                    margin-block: 4px;
+                }
+
+                .list:has(.quiet-sum)::-webkit-scrollbar-track {
+                    margin-block: 13px;
+                }
+
+                .list:has(.group:last-child > :is(.report, .fold.open):last-child)::-webkit-scrollbar-track {
+                    margin-bottom: 8px;
+                }
+
+                .list:has(.grp-h)::-webkit-scrollbar-track {
+                    margin-block: 0;
                 }
 
                 /* Following its content, the list is as tall as its rows, up to the height the config gives it. */

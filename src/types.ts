@@ -66,6 +66,11 @@ export interface ActionConfig {
 export interface UpdatesCardConfig extends LovelaceCardConfig, SizeConfig {
     /** Shown at the top of the card. Without one the card is titled in the viewer's language. */
     title?: string;
+    /** `auto` is the state's icon, `custom` the one in `icon`, or none without one. An `icon` without a mode is `custom`. */
+    icon_mode?: IconMode;
+    icon?: string;
+    /** Whether the icon is in the state's colour, as it is by default. */
+    icon_color?: boolean;
     /** Without groups, every update entity in one group without a name. */
     groups?: GroupConfig[];
     /** Where older configurations gave the names of every group's rows. */
@@ -135,8 +140,17 @@ export type WhenQuiet = "groups" | "tiles" | "line";
 
 export type Layout = "full" | "line";
 
+export type IconMode = "auto" | "custom";
+
 /** The first is the default. */
 export const LAYOUTS: Layout[] = ["full", "line"];
+
+/** The first is the default. */
+export const ICON_MODES: IconMode[] = ["auto", "custom"];
+
+export function iconModeOf(config: Pick<UpdatesCardConfig, "icon_mode" | "icon">): IconMode {
+    return config.icon_mode ?? (config.icon ? "custom" : "auto");
+}
 
 /** The first is the default. */
 export const WHEN_QUIET: WhenQuiet[] = ["groups", "tiles", "line"];
