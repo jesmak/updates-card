@@ -81,6 +81,10 @@ export interface UpdatesCardConfig extends LovelaceCardConfig, SizeConfig {
     when_quiet?: WhenQuiet;
     /** What "update all" does, such as a script that installs one device after another. Without it, there is no such button. */
     install_action?: ActionConfig;
+    /** A sensor that keeps a run's queue, which the card then shows instead of following the script itself. */
+    queue_entity?: string;
+    /** What the header's refresh button does, such as a script that reads the versions again. Without it, there is no such button. */
+    refresh_action?: ActionConfig;
     /** The whole card, or a single row with its status. */
     layout?: Layout;
     /** No buttons, for a dashboard nobody touches. A row still opens its entity's dialog. */

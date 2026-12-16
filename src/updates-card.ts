@@ -35,7 +35,7 @@ import {
 } from "./list-size";
 import { ICON_MODES, LAYOUTS, WHEN_QUIET, iconModeOf } from "./types";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
-import { bunchesOf, groupsOf, listedEntities, normalizeConfig, scriptOf, statusOf } from "./updates";
+import { bunchesOf, groupsOf, listedEntities, normalizeConfig, queueInstalls, queueOf, scriptOf, startOf, statusOf } from "./updates";
 import type { Install, Status } from "./updates";
 
 console.info(
@@ -113,19 +113,14 @@ interface Shown {
     install?: Install;
 }
 
-/** What an install starts from: the row's versions and software as they are when it starts. */
-function startOf(row: Row): Omit<Install, "by"> {
-    return { from: row.installed, to: row.latest, software: row.software, softwareKey: row.softwareKey };
-}
-
 /** Rows, each keeping its element as rows come and go before it. */
 function keyed(rows: Row[], render: (row: Row) => TemplateResult) {
     return repeat(rows, (row) => row.entity_id, render);
 }
 
-/** The configured update-all action, unless it is the one that does nothing. */
-function installAction(config: UpdatesCardConfig): ActionConfig | undefined {
-    return config.install_action?.action === "none" ? undefined : config.install_action;
+/** A configured action, unless it is the one that does nothing. */
+function realAction(action: ActionConfig | undefined): ActionConfig | undefined {
+    return action?.action === "none" ? undefined : action;
 }
 
 @customElement("updates-card")
@@ -163,7 +158,7 @@ export class UpdatesCard extends LitElement {
     private tookOn = false;
     private runEnded?: number;
     private groupList: Group[] = [];
-    /** The entities whose changes matter: the rows, their devices' other entities and the script. */
+    /** The entities whose changes matter: the rows, their devices' other entities, the actions' scripts and the queue sensor. */
     private watched: string[] = [];
     private siblings = new Map<string, string[]>();
     private siblingsOf?: HomeAssistant["entities"];
@@ -527,10 +522,12 @@ export class UpdatesCard extends LitElement {
         this.groupList = groupsOf(hass, this.config, this.language());
         const rows = new Map(this.groupList.flatMap((g) => g.rows.map((r) => [r.entity_id, r] as const)));
         const script = scriptOf(this.config.install_action);
-        const installs = new Map(this.installs);
+        // With a queue sensor the run is the sensor's, and without one the card follows the script.
+        const queue = queueOf(hass, this.config.queue_entity);
+        const installs = queue ? queueInstalls(queue, rows, this.installs, this.now) : new Map(this.installs);
 
-        const scriptOn = !!script && hass.states[script]?.state === "on";
-        if (scriptOn && !this.running) {
+        const runOn = queue ? queue.running : !!script && hass.states[script]?.state === "on";
+        if (!queue && runOn && !this.running) {
             // A new run counts only its own rows, not those the last one left on show.
             for (const [id, install] of installs) {
                 if (install.by === "run") {
@@ -543,7 +540,7 @@ export class UpdatesCard extends LitElement {
         // so that its count holds.
         for (const [id, install] of installs) {
             const row = rows.get(id);
-            if (row?.pending && statusOf(row, install, this.now) === "done" && !(install.by === "run" && scriptOn)) {
+            if (row?.pending && statusOf(row, install, this.now) === "done" && !(install.by === "run" && runOn)) {
                 installs.delete(id);
             }
         }
@@ -551,7 +548,7 @@ export class UpdatesCard extends LitElement {
         // on then.
         // A page opened mid-run starts its count there. It leaves out a row whose own install is still going, and while
         // it runs, it takes on a row whose own install fails, as the script installs that row all the same.
-        if (scriptOn) {
+        if (!queue && runOn) {
             let took = false;
             for (const row of rows.values()) {
                 const own = installs.get(row.entity_id);
@@ -566,16 +563,16 @@ export class UpdatesCard extends LitElement {
             if (!this.running) {
                 this.runEnded = undefined;
             }
-        } else if (this.running) {
+        } else if (!queue && this.running) {
             this.runEnded = Date.now();
         }
-        this.running = scriptOn;
+        this.running = runOn;
 
         for (const [id, install] of installs) {
             const row = rows.get(id);
             const status = row ? statusOf(row, install, this.now) : undefined;
             // What the script never reached is let go when it stops.
-            if (!row || (install.by === "run" && !this.running && status !== "done")) {
+            if (!row || (install.by === "run" && !install.queued && !this.running && status !== "done")) {
                 installs.delete(id);
                 continue;
             }
@@ -592,7 +589,11 @@ export class UpdatesCard extends LitElement {
         }
         this.installs = installs;
 
-        const ticking = this.running || installs.size > 0 || [...rows.values()].some((r) => r.installing);
+        // A failed item waits for nothing, unless its device came back on the new version and is let go like any done row.
+        const ticking =
+            this.running ||
+            [...installs.values()].some((i) => i.queued !== "failed" || i.doneAt !== undefined) ||
+            [...rows.values()].some((r) => r.installing);
         if (ticking && this.timer === undefined) {
             this.timer = window.setInterval(() => (this.now = Date.now()), 5000);
         } else if (!ticking && this.timer !== undefined) {
@@ -609,7 +610,13 @@ export class UpdatesCard extends LitElement {
         }
         // Every entity the groups hold, as a problem sensor that is off has no row until it turns on.
         const held = [...new Set(this.groupList.flatMap((g) => g.entities))];
-        this.watched = [...held, ...this.missing(), ...held.flatMap((id) => this.siblingIds(hass, id)), ...(script ? [script] : [])];
+        this.watched = [
+            ...held,
+            ...this.missing(),
+            ...held.flatMap((id) => this.siblingIds(hass, id)),
+            ...[script, scriptOf(this.config.refresh_action)].filter((id) => id !== undefined),
+            ...(this.config.queue_entity ? [this.config.queue_entity] : []),
+        ];
     }
 
     /** The other entities of an entity's device, which tell whether the device is out of reach. */
@@ -659,14 +666,14 @@ export class UpdatesCard extends LitElement {
             action = html`<button class="action ghost" @click=${() => this.stop(script)}>
                 <ha-icon icon="mdi:stop"></ha-icon><span class="look-line-label">${this.text("common.stop")}</span>
             </button>`;
-        } else if (installAction(this.config) && active.some((s) => s.row.pending && s.row.canInstall)) {
+        } else if (realAction(this.config.install_action) && active.some((s) => s.row.pending && s.row.canInstall)) {
             const label = this.text("common.update_all");
             action = html`<button
                 class="action"
                 title=${label}
                 aria-label=${label}
                 ?disabled=${busy}
-                @click=${() => this.act(installAction(this.config!)!)}
+                @click=${() => this.act(this.config!.install_action!)}
             >
                 <ha-icon icon="mdi:update"></ha-icon><span class="look-line-label">${label}</span>
             </button>`;
@@ -685,12 +692,12 @@ export class UpdatesCard extends LitElement {
                       ? "problem"
                       : "current";
         if (line) {
-            return this.renderLine(state, action, this.lineParts(active, runs, unreachable.length));
+            return this.renderLine(state, html`${this.refreshButton()}${action}`, this.lineParts(active, runs, unreachable.length));
         }
         const currentText = this.text("common.current_count", { n: current.length });
         return html`
             <ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>
-                ${this.header(this.headerIcon(state), title, status, action)}
+                ${this.header(this.headerIcon(state), title, status, html`${this.refreshButton()}${action}`)}
                 ${this.running && runs.length > 0 ? this.progress(runs) : nothing}
                 <div class="list look-scroll">
                     <div class="cols">${this.groupList.map((group) => this.waitingGroup(group, shown, busy))}</div>
@@ -779,10 +786,13 @@ export class UpdatesCard extends LitElement {
     /** The line while nothing waits: all up to date, or what is out of reach, with how many there are. */
     private quietLine(current: number, unreachable: number): TemplateResult {
         if (current + unreachable === 0) {
-            return this.renderLine("current", nothing, { main: this.text("common.all_current"), parts: this.missingPart() });
+            return this.renderLine("current", this.refreshButton(), {
+                main: this.text("common.all_current"),
+                parts: this.missingPart(),
+            });
         }
         if (unreachable > 0) {
-            return this.renderLine("unreachable", nothing, {
+            return this.renderLine("unreachable", this.refreshButton(), {
                 main: this.text("common.unreachable_count", { n: unreachable }),
                 parts: [
                     ...(current > 0
@@ -794,7 +804,7 @@ export class UpdatesCard extends LitElement {
         }
         const shared = this.sharedRow((row) => row.installed);
         const devices = this.text(current === 1 ? "line.devices_one" : "line.devices_other", { n: current });
-        return this.renderLine("current", nothing, {
+        return this.renderLine("current", this.refreshButton(), {
             main: this.text("common.all_current"),
             parts: [
                 { long: devices, icon: "mdi:devices", short: current },
@@ -880,6 +890,20 @@ export class UpdatesCard extends LitElement {
         }
     }
 
+    /** The header's button that checks for updates, whose icon turns while the script it runs is on. */
+    private refreshButton(): TemplateResult | typeof nothing {
+        const action = realAction(this.config!.refresh_action);
+        if (!action || this.config!.read_only) {
+            return nothing;
+        }
+        const script = scriptOf(action);
+        const checking = !!script && this.hass!.states[script]?.state === "on";
+        const label = this.text(checking ? "common.refreshing" : "common.refresh");
+        return html`<button class="refresh" title=${label} aria-label=${label} ?disabled=${checking} @click=${() => this.act(action)}>
+            <ha-icon class=${checking ? "spin" : ""} icon="mdi:refresh"></ha-icon>
+        </button>`;
+    }
+
     /** A Show or Hide button for what opens under it. A read-only card has none, as nobody taps it. */
     private toggleButton(open: boolean, toggle: () => void): TemplateResult | typeof nothing {
         if (this.config!.read_only) {
@@ -914,7 +938,8 @@ export class UpdatesCard extends LitElement {
      */
     private folded(title: string, current: number, unreachable: number): TemplateResult {
         const status = unreachable > 0 ? this.text("common.current_unreachable", { n: unreachable }) : this.text("common.all_current");
-        const header = this.header(this.headerIcon(unreachable > 0 ? "unreachable" : "current"), title, status);
+        const icon = this.headerIcon(unreachable > 0 ? "unreachable" : "current");
+        const header = this.header(icon, title, status, this.refreshButton());
         const card = (content: unknown) =>
             html`<ha-card class=${this.cardClass()} style=${this.cardStyle()} @transitionend=${this.slid}>${header}${content}</ha-card>`;
         if (current + unreachable === 0) {
@@ -1327,6 +1352,11 @@ export class UpdatesCard extends LitElement {
 
     /** A thin bar with a segment per row of the run, coloured by how it is going. */
     private progress(runs: Install[]): TemplateResult {
+        if (runs.some((i) => i.queued)) {
+            return html`<div class="bar" role="presentation">
+                ${runs.map((i) => html`<span class="seg ${i.doneAt !== undefined ? "done" : i.queued}"></span>`)}
+            </div>`;
+        }
         const done = runs.filter((i) => i.doneAt !== undefined).length;
         const running = [...this.installs.entries()].some(
             ([id, i]) => i.by === "run" && i.doneAt === undefined && this.hass?.states[id]?.attributes.in_progress,
@@ -1471,6 +1501,7 @@ export class UpdatesCard extends LitElement {
                 }
 
                 .action:focus-visible,
+                .refresh:focus-visible,
                 .show:focus-visible,
                 .install:focus-visible {
                     outline-offset: 1px;
@@ -1569,6 +1600,27 @@ export class UpdatesCard extends LitElement {
                     cursor: default;
                 }
 
+                .refresh {
+                    flex: none;
+                    display: flex;
+                    align-items: center;
+                    justify-content: center;
+                    width: 32px;
+                    height: 32px;
+                    padding: 0;
+                    border-radius: 50%;
+                    color: var(--secondary-text-color);
+                    --mdc-icon-size: 20px;
+                }
+
+                .refresh ha-icon {
+                    display: inline-flex;
+                }
+
+                .refresh:disabled {
+                    cursor: default;
+                }
+
                 .bar {
                     flex: none;
                     display: flex;
@@ -1590,6 +1642,10 @@ export class UpdatesCard extends LitElement {
 
                 .seg.done {
                     background-color: var(--success-color, #43a047);
+                }
+
+                .seg.failed {
+                    background-color: var(--error-color, #db4437);
                 }
 
                 /*
@@ -2134,7 +2190,10 @@ export class UpdatesCard extends LitElement {
                     max-width: 100%;
                 }
 
-                /* A rule above it keeps it apart from the rows before it. */
+                /*
+                 * A rule above it keeps it apart from the rows before it. With the panel's 2 px, it has as much room under it
+                 * as above it.
+                 */
                 .off-line {
                     display: flex;
                     align-items: center;
@@ -2142,7 +2201,7 @@ export class UpdatesCard extends LitElement {
                     width: 100%;
                     box-sizing: border-box;
                     margin-top: 6px;
-                    padding: 10px 0 2px;
+                    padding: 8px 0 6px;
                     border-top: 1px solid var(--divider-color, rgba(0, 0, 0, 0.12));
                     font-size: 12px;
                     color: var(--secondary-text-color);
@@ -2152,7 +2211,7 @@ export class UpdatesCard extends LitElement {
                 /* The unreachable ones after those not found share the rule over both. */
                 .off-line + .off-line {
                     margin-top: 0;
-                    padding-top: 4px;
+                    padding-top: 0;
                     border-top: 0;
                 }
 
@@ -2314,6 +2373,11 @@ export class UpdatesCard extends LitElement {
                             color-mix(in srgb, var(--secondary-text-color) 24%, transparent) calc(100% - 2.5px),
                             transparent calc(100% - 2px)
                         );
+                    }
+
+                    .refresh:not(:disabled):hover {
+                        color: var(--primary-text-color);
+                        background: color-mix(in srgb, var(--secondary-text-color) 14%, transparent);
                     }
 
                     .action.ghost:not(:disabled):hover {

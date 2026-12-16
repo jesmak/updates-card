@@ -6,7 +6,7 @@
  * Versions are only ever compared as text. Integrations version in every way there is (calendar versions, tags with a
  * `v`, `-1`, words), so nothing here reads one as a number.
  */
-import { BUNCH_MIN, FEATURE_INSTALL, VERSION_WAIT } from "./const";
+import { BUNCH_MIN, DONE_KEEP, FEATURE_INSTALL, VERSION_WAIT } from "./const";
 import type { HassEntity, HomeAssistant } from "./hass";
 import type {
     ActionConfig,
@@ -377,6 +377,13 @@ export interface Install {
     settled?: number;
     error?: string;
     doneAt?: number;
+    /** How the queue sensor says it is going, when the run comes from one. */
+    queued?: QueueStatus;
+}
+
+/** What an install starts from: the row's versions and software as they are when it starts. */
+export function startOf(row: Row): Omit<Install, "by"> {
+    return { from: row.installed, to: row.latest, software: row.software, softwareKey: row.softwareKey };
 }
 
 export type Status = "pending" | "waiting" | "running" | "done" | "failed";
@@ -392,10 +399,13 @@ export function statusOf(row: Row, install: Install | undefined, now: number): S
     if (!install) {
         return row.installing ? "running" : "pending";
     }
+    if (install.queued && install.queued !== "failed") {
+        return install.queued === "queued" ? "waiting" : install.queued;
+    }
     if (install.doneAt !== undefined || (row.installed !== "" && row.installed !== install.from)) {
         return "done";
     }
-    if (install.error) {
+    if (install.error || install.queued) {
         return "failed";
     }
     if (row.installing) {
@@ -405,4 +415,85 @@ export function statusOf(row: Row, install: Install | undefined, now: number): S
         return "waiting";
     }
     return install.settled === undefined || now - install.settled < VERSION_WAIT ? "running" : "failed";
+}
+
+/** The statuses of a queue's items that the card shows. Any other, such as `not_run`, leaves the row as if not queued. */
+const QUEUE_STATUSES = ["queued", "running", "done", "failed"] as const;
+export type QueueStatus = (typeof QUEUE_STATUSES)[number];
+
+export interface QueueItem {
+    entity_id: string;
+    status: QueueStatus;
+    from: string;
+    to: string;
+    error?: string;
+}
+
+/** A run as the queue sensor has it, with when it last started or ended. */
+export interface Queue {
+    running: boolean;
+    changed: number;
+    items: QueueItem[];
+}
+
+/** The queue sensor's run, or undefined without a sensor to read, when the card follows the script instead. */
+export function queueOf(hass: HomeAssistant, entityId: string | undefined): Queue | undefined {
+    const state = entityId ? hass.states[entityId] : undefined;
+    if (!state || state.state === "unavailable") {
+        return undefined;
+    }
+    const items: unknown[] = Array.isArray(state.attributes.items) ? state.attributes.items : [];
+    return {
+        running: state.state === "running",
+        changed: Date.parse(state.last_changed),
+        items: items
+            .filter((item): item is Record<string, unknown> => item !== null && typeof item === "object")
+            .filter((item) => typeof item.entity_id === "string" && QUEUE_STATUSES.includes(item.status as QueueStatus))
+            .map((item) => ({
+                entity_id: item.entity_id as string,
+                status: item.status as QueueStatus,
+                from: versionText(item.from),
+                to: versionText(item.to),
+                error: typeof item.error === "string" && item.error ? item.error : undefined,
+            })),
+    };
+}
+
+/**
+ * The installs the card follows when a queue sensor keeps the run: the rows' own from `previous`, and the queue's items.
+ * While a run goes on, its item replaces the row's own install unless that is still going, and after the run an own install
+ * replaces the item. Done items stay on show for a while after the run. Failed ones stay until the next run, unless
+ * their update is no longer waiting.
+ */
+export function queueInstalls(queue: Queue, rows: Map<string, Row>, previous: Map<string, Install>, now: number): Map<string, Install> {
+    const installs = new Map([...previous].filter(([, install]) => install.by === "row"));
+    for (const item of queue.items) {
+        const row = rows.get(item.entity_id);
+        const own = installs.get(item.entity_id);
+        if (!row || (own && (!queue.running || statusOf(row, own, now) === "running"))) {
+            continue;
+        }
+        // The software is what it was when the card first saw the item, as an unavailable entity has no title.
+        const last = previous.get(item.entity_id);
+        const start = startOf(row);
+        const install: Install = {
+            ...start,
+            ...(last ? { software: last.software, softwareKey: last.softwareKey } : {}),
+            from: item.from || start.from,
+            to: item.to || start.to,
+            by: "run",
+            queued: item.status,
+            error: item.error,
+        };
+        if (!queue.running) {
+            const done = statusOf(row, install, now) === "done";
+            const settled = !row.pending && !row.unreachable;
+            if (done ? now - queue.changed > DONE_KEEP : settled) {
+                continue;
+            }
+        }
+        installs.delete(item.entity_id);
+        installs.set(item.entity_id, install);
+    }
+    return installs;
 }

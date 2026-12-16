@@ -150,8 +150,10 @@ describe("the layout and read only", () => {
         const forms = [...element.shadowRoot!.querySelectorAll("ha-form")] as unknown as (HTMLElement & { schema: { name: string }[] })[];
         const fields = forms.flatMap((form) => form.schema.map((entry) => entry.name));
         expect(fields).toEqual(expect.arrayContaining(["layout", "read_only"]));
-        // Read only, the card has no button that updates everything, so no action for it either.
-        expect(fields.filter((name) => ["title", "when_quiet", "list_rows", "install_action"].includes(name))).toEqual([]);
+        // Read only, the card has no buttons, so no actions for them either.
+        expect(fields.filter((name) => ["title", "when_quiet", "list_rows", "install_action", "refresh_action"].includes(name))).toEqual(
+            [],
+        );
 
         const last = forms[forms.length - 1];
         last.dispatchEvent(
@@ -160,6 +162,20 @@ describe("the layout and read only", () => {
         forms[0].dispatchEvent(new CustomEvent("value-changed", { detail: { value: { layout: "full" } } }));
         expect(sent[0]).toEqual({ type: "custom:updates-card", layout: "line" });
         expect(sent[1].layout).toBeUndefined();
+    });
+
+    it("leaves an emptied queue sensor and refresh action out of the YAML", async () => {
+        const element = new UpdatesCardEditor();
+        element.hass = fakeHass([]);
+        const refresh_action = { action: "perform-action", perform_action: "script.check_devices" };
+        element.setConfig({ type: "custom:updates-card", queue_entity: "sensor.update_queue", refresh_action });
+        let sent: UpdatesCardConfig | undefined;
+        element.addEventListener("config-changed", (event) => (sent = (event as CustomEvent<{ config: UpdatesCardConfig }>).detail.config));
+        document.body.append(element);
+        await element.updateComplete;
+        const form = [...element.shadowRoot!.querySelectorAll("ha-form")].at(-1)!;
+        form.dispatchEvent(new CustomEvent("value-changed", { detail: { value: { queue_entity: "", refresh_action: undefined } } }));
+        expect(Object.keys(sent!)).toEqual(["type"]);
     });
 });
 
