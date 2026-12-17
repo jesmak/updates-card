@@ -3815,11 +3815,16 @@ var UpdatesCard = class extends i4 {
                     --uc-tint: 6px;
                 }
 
-                /* Under 400 px the card's padding is 12 px. The scrollbar is in its middle, which leaves a hover 4 px. */
+                /* Under 400 px the card's padding is 12 px. A hover still reaches 4 px. */
                 ha-card.narrow {
                     padding: 12px;
                     --look-pad: 12px;
                     --uc-tint: 4px;
+                }
+
+                /* The scrollbar is 1 px out of the padding's middle, so it stays off a row's hover. */
+                .narrow .list {
+                    --look-before-bar: 5px;
                 }
 
                 button {
@@ -4112,12 +4117,10 @@ var UpdatesCard = class extends i4 {
                     font-weight: 400;
                 }
 
-                /* A named group is a panel, its name the first line, so what belongs to the group is plain to see. A lit row keeps at least 4 px off its every side. */
-                .panel :is(.errline, .noteline) {
-                    margin-right: -4px;
-                }
-
-                /* The paddings leave a lit row 4 px from the panel's bottom edge, and the name as much room under it as above. */
+                /*
+                 * A named group is a panel, its name the first line, so what belongs to the group is plain to see. A lit
+                 * row keeps at least 4 px off its every side, and the name has as much room under it as above.
+                 */
                 .panel {
                     padding: 4px calc(var(--uc-tint) + 4px) 2px;
                     border-radius: 10px;
@@ -4172,10 +4175,8 @@ var UpdatesCard = class extends i4 {
                 }
 
                 /*
-                 * What lights on hover is drawn inside the row. It reaches 4 px past the row's text at its start, and at
-                 * its end stops 2 px short of the row, so it stays off the scrollbar. It is 2 px off the rule above the
-                 * row and the one under it. In a panel, which is clear of the scrollbar already, it reaches as far at
-                 * its end as at its start.
+                 * What lights on hover is drawn inside the row and reaches 4 px past the row's text at both ends, which
+                 * keeps it off the scrollbar. It is 2 px off the rule above the row and the one under it.
                  */
                 .row {
                     position: relative;
@@ -4186,13 +4187,9 @@ var UpdatesCard = class extends i4 {
                 .row::after {
                     content: "";
                     position: absolute;
-                    inset: 3px 2px 2px calc(var(--uc-tint) - 4px);
+                    inset: 3px calc(var(--uc-tint) - 4px) 2px;
                     z-index: -1;
                     border-radius: 8px;
-                }
-
-                .panel .row::after {
-                    right: calc(var(--uc-tint) - 4px);
                 }
 
                 .sum {
@@ -4394,7 +4391,7 @@ var UpdatesCard = class extends i4 {
 
                 /* Out by 2 px, which leaves its 28 px hover disc 4 px from the lit row's end, as the text is from its start. */
                 .install {
-                    margin-right: calc(-1 * var(--uc-out, 2px));
+                    margin-right: -2px;
                     width: 32px;
                     height: 32px;
                     border-radius: 50%;
@@ -4402,11 +4399,6 @@ var UpdatesCard = class extends i4 {
                     display: grid;
                     place-items: center;
                     --mdc-icon-size: 20px;
-                }
-
-                /* A narrow card's row outside a panel is lit only 2 px past its end, so there the button stays put. */
-                ha-card.narrow :is(.row, .sum):not(.panel *) {
-                    --uc-out: 0px;
                 }
 
                 .install:disabled {
@@ -4458,7 +4450,7 @@ var UpdatesCard = class extends i4 {
 
                 /* A notice belongs to the row above it: it keeps off that row's hover and is as wide as it. */
                 .errline {
-                    margin: 2px calc(2px - var(--uc-tint)) 2px -4px;
+                    margin: 2px -4px;
                     padding: 6px 9px;
                     border-radius: 8px;
                     font-size: 12px;
@@ -4497,7 +4489,7 @@ var UpdatesCard = class extends i4 {
                 }
 
                 .noteline {
-                    margin: 2px calc(2px - var(--uc-tint)) 2px -4px;
+                    margin: 2px -4px;
                     padding: 6px 9px;
                     border-radius: 8px;
                     font-size: 12px;
@@ -4675,7 +4667,7 @@ var UpdatesCard = class extends i4 {
                  */
                 .beside:has(.list .install) .row:not(.sib, :has(> .end)),
                 .beside:has(.list .install) .row.sib:has(> .end > .ver) {
-                    padding-right: calc(var(--uc-tint) + 42px - var(--uc-out, 2px));
+                    padding-right: calc(var(--uc-tint) + 40px);
                 }
 
                 /* Measuring: each name at its longest word, never broken inside one, beside its whole version. */
