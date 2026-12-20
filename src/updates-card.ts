@@ -35,8 +35,22 @@ import {
 } from "./list-size";
 import { ICON_MODES, LAYOUTS, WHEN_QUIET, iconModeOf } from "./types";
 import type { ActionConfig, Bunch, Group, Row, UpdatesCardConfig } from "./types";
-import { bunchesOf, groupsOf, listedEntities, normalizeConfig, queueInstalls, queueOf, scriptOf, startOf, statusOf } from "./updates";
+import {
+    bunchesOf,
+    groupsOf,
+    isDown,
+    listedEntities,
+    normalizeConfig,
+    queueInstalls,
+    queueOf,
+    scriptOf,
+    startOf,
+    statusOf,
+} from "./updates";
 import type { Install, Status } from "./updates";
+
+/** The formatters of how long ago, one per language, as making one costs far more than using it. */
+const relativeFormats = new Map<string, Intl.RelativeTimeFormat>();
 
 console.info(
     `%c  UPDATES-CARD \n%c  ${CARD_VERSION}    `,
@@ -158,8 +172,10 @@ export class UpdatesCard extends LitElement {
     private tookOn = false;
     private runEnded?: number;
     private groupList: Group[] = [];
-    /** The entities whose changes matter: the rows, their devices' other entities, the actions' scripts and the queue sensor. */
+    /** The entities whose changes matter: the rows, the actions' scripts and the queue sensor. */
     private watched: string[] = [];
+    /** The rows' devices' other entities, which matter only for whether they exist and are down. */
+    private watchedSiblings: string[] = [];
     private siblings = new Map<string, string[]>();
     private siblingsOf?: HomeAssistant["entities"];
 
@@ -510,7 +526,12 @@ export class UpdatesCard extends LitElement {
             return true;
         }
         // Home Assistant hands the card every state change in the house. A new update entity comes with a registry change.
-        return this.watched.some((id) => previous.states[id] !== this.hass?.states[id]);
+        const hass = this.hass;
+        const down = (states: HomeAssistant["states"], id: string) => (states[id] ? isDown(states[id]) : undefined);
+        return (
+            this.watched.some((id) => previous.states[id] !== hass.states[id]) ||
+            this.watchedSiblings.some((id) => down(previous.states, id) !== down(hass.states, id))
+        );
     }
 
     /** Works out the groups, follows the install-all script and the installs, and keeps a clock running while one goes on. */
@@ -613,10 +634,10 @@ export class UpdatesCard extends LitElement {
         this.watched = [
             ...held,
             ...this.missing(),
-            ...held.flatMap((id) => this.siblingIds(hass, id)),
             ...[script, scriptOf(this.config.refresh_action)].filter((id) => id !== undefined),
             ...(this.config.queue_entity ? [this.config.queue_entity] : []),
         ];
+        this.watchedSiblings = held.flatMap((id) => this.siblingIds(hass, id));
     }
 
     /** The other entities of an entity's device, which tell whether the device is out of reach. */
@@ -1053,7 +1074,12 @@ export class UpdatesCard extends LitElement {
     /** How long ago a moment was, in minutes, hours or days, in the viewer's language. */
     private ago(time: number): string {
         const minutes = Math.max(0, Math.floor((this.now - time) / 60_000));
-        const format = new Intl.RelativeTimeFormat(this.language(), { numeric: "auto" });
+        const language = this.language();
+        let format = relativeFormats.get(language);
+        if (!format) {
+            format = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+            relativeFormats.set(language, format);
+        }
         if (minutes < 60) {
             return format.format(-minutes, "minute");
         }

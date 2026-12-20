@@ -152,7 +152,7 @@ export interface DeviceCounts {
  * Whether an entity says its device is gone: it is unavailable, or it is a connection sensor that is off. ESPHome's
  * status sensor, for one, stays available and turns off when its device disconnects.
  */
-function isDown(state: HassEntity): boolean {
+export function isDown(state: HassEntity): boolean {
     return (
         state.state === "unavailable" ||
         (state.entity_id.startsWith("binary_sensor.") && state.attributes.device_class === "connectivity" && state.state === "off")

@@ -1875,7 +1875,7 @@ var UpdatesCardEditor = class extends i4 {
         selector: {
           select: {
             mode: "dropdown",
-            options: [{ value: "", label: "\u2013" }, ...updateIntegrations(this.hass).map((value) => ({ value, label: value }))]
+            options: [{ value: "", label: "\u2013" }, ...this.integrationList().map((value) => ({ value, label: value }))]
           }
         }
       },
@@ -1901,6 +1901,13 @@ var UpdatesCardEditor = class extends i4 {
       }
     ];
     return b2`${label}${this.form(fields, { integration: "", ...group }, (value) => this.setGroup(index, withFilters(group, value)))}`;
+  }
+  integrationList() {
+    const hass = this.hass;
+    if (this.integrations?.entities !== hass.entities) {
+      this.integrations = { entities: hass.entities, found: updateIntegrations(hass) };
+    }
+    return this.integrations.found;
   }
   /** The groups, each a row that opens its settings under it, and the kinds to choose from while one is being added. */
   groupList() {
@@ -2635,6 +2642,7 @@ function problem(kind, text, { ids = [], beside = false } = {}) {
 }
 
 // src/updates-card.ts
+var relativeFormats = /* @__PURE__ */ new Map();
 console.info(
   `%c  UPDATES-CARD 
 %c  ${CARD_VERSION}    `,
@@ -2693,8 +2701,10 @@ var UpdatesCard = class extends i4 {
     this.running = false;
     this.tookOn = false;
     this.groupList = [];
-    /** The entities whose changes matter: the rows, their devices' other entities, the actions' scripts and the queue sensor. */
+    /** The entities whose changes matter: the rows, the actions' scripts and the queue sensor. */
     this.watched = [];
+    /** The rows' devices' other entities, which matter only for whether they exist and are down. */
+    this.watchedSiblings = [];
     this.siblings = /* @__PURE__ */ new Map();
     this.toggleAll = () => {
       this.open = !this.open;
@@ -2995,7 +3005,9 @@ var UpdatesCard = class extends i4 {
     if (previous.entities !== this.hass.entities || previous.devices !== this.hass.devices || previous.areas !== this.hass.areas || (previous.locale?.language ?? previous.language) !== (this.hass.locale?.language ?? this.hass.language)) {
       return true;
     }
-    return this.watched.some((id) => previous.states[id] !== this.hass?.states[id]);
+    const hass = this.hass;
+    const down = (states, id) => states[id] ? isDown(states[id]) : void 0;
+    return this.watched.some((id) => previous.states[id] !== hass.states[id]) || this.watchedSiblings.some((id) => down(previous.states, id) !== down(hass.states, id));
   }
   /** Works out the groups, follows the install-all script and the installs, and keeps a clock running while one goes on. */
   willUpdate() {
@@ -3077,10 +3089,10 @@ var UpdatesCard = class extends i4 {
     this.watched = [
       ...held,
       ...this.missing(),
-      ...held.flatMap((id) => this.siblingIds(hass, id)),
       ...[script, scriptOf(this.config.refresh_action)].filter((id) => id !== void 0),
       ...this.config.queue_entity ? [this.config.queue_entity] : []
     ];
+    this.watchedSiblings = held.flatMap((id) => this.siblingIds(hass, id));
   }
   /** The other entities of an entity's device, which tell whether the device is out of reach. */
   siblingIds(hass, entityId) {
@@ -3437,7 +3449,12 @@ var UpdatesCard = class extends i4 {
   /** How long ago a moment was, in minutes, hours or days, in the viewer's language. */
   ago(time) {
     const minutes = Math.max(0, Math.floor((this.now - time) / 6e4));
-    const format = new Intl.RelativeTimeFormat(this.language(), { numeric: "auto" });
+    const language = this.language();
+    let format = relativeFormats.get(language);
+    if (!format) {
+      format = new Intl.RelativeTimeFormat(language, { numeric: "auto" });
+      relativeFormats.set(language, format);
+    }
     if (minutes < 60) {
       return format.format(-minutes, "minute");
     }

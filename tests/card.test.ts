@@ -142,6 +142,31 @@ describe("updates-card", () => {
         expect(all(element, ".grp-body.muted .off-state").map(text)).toEqual(["Unreachable", "Unreachable", "Unreachable"]);
     });
 
+    it("draws itself again when a device's other entity goes down, but not when it only changes its value", async () => {
+        const hass = fakeHass(
+            [{ id: "update.plug", device: "plug", friendly_name: "Plug" }],
+            [{ id: "plug", name: "Plug" }],
+            [
+                { id: "binary_sensor.plug_status", device: "plug", state: "on", device_class: "connectivity" },
+                { id: "sensor.plug_power", device: "plug", state: "5" },
+            ],
+        );
+        const element = await card(hass, { groups: [{ name: "Plugs", integration: "esphome" }] });
+        let renders = 0;
+        const render = (element as unknown as { render: () => unknown }).render.bind(element);
+        (element as unknown as { render: () => unknown }).render = () => (renders++, render());
+        const set = (id: string, state: string) => {
+            element.hass = { ...element.hass!, states: { ...element.hass!.states, [id]: { ...element.hass!.states[id]!, state } } };
+            return element.updateComplete;
+        };
+        await set("sensor.plug_power", "6");
+        expect(renders).toBe(0);
+        await set("binary_sensor.plug_status", "off");
+        await set("sensor.plug_power", "unavailable");
+        expect(renders).toBe(2);
+        expect(text(one(element, ".hd-sub"))).toBe("Up to date · 1 unreachable");
+    });
+
     describe("the Update all button", () => {
         it.each([
             ["no action", undefined, "off", ""],

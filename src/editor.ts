@@ -98,6 +98,8 @@ export class UpdatesCardEditor extends LitElement {
     /** Whether a new group's kind is being chosen. */
     @state() private choosing = false;
     private typing = new Typing(this, () => this.send());
+    /** The integrations with update entities, found again only when the entity registry changes, not on every state change. */
+    private integrations?: { entities: HomeAssistant["entities"]; found: string[] };
 
     public setConfig(config: UpdatesCardConfig): void {
         // An older configuration shows in today's shape, and is written so at the first change.
@@ -181,7 +183,7 @@ export class UpdatesCardEditor extends LitElement {
                 selector: {
                     select: {
                         mode: "dropdown",
-                        options: [{ value: "", label: "–" }, ...updateIntegrations(this.hass!).map((value) => ({ value, label: value }))],
+                        options: [{ value: "", label: "–" }, ...this.integrationList().map((value) => ({ value, label: value }))],
                     },
                 },
             },
@@ -207,6 +209,14 @@ export class UpdatesCardEditor extends LitElement {
             },
         ];
         return html`${label}${this.form(fields, { integration: "", ...group }, (value) => this.setGroup(index, withFilters(group, value)))}`;
+    }
+
+    private integrationList(): string[] {
+        const hass = this.hass as HomeAssistant;
+        if (this.integrations?.entities !== hass.entities) {
+            this.integrations = { entities: hass.entities, found: updateIntegrations(hass) };
+        }
+        return this.integrations!.found;
     }
 
     /** The groups, each a row that opens its settings under it, and the kinds to choose from while one is being added. */

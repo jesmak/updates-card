@@ -94,6 +94,21 @@ describe("the group list", () => {
         expect(open()).toBeUndefined();
     });
 
+    it("offers the integrations with update entities, found again when the registry changes", async () => {
+        const { element, click } = await editor({ groups: [{ name: "A", integration: "esphome" }] });
+        await click(".editor-list:not(.nested) > .editor-item .editor-pick");
+        const offered = () => {
+            const forms = [...element.shadowRoot!.querySelectorAll("ha-form")];
+            const schema = forms.flatMap((form) => (form as unknown as { schema: Array<{ name: string; selector: unknown }> }).schema);
+            const field = schema.find((entry) => entry.name === "integration")!;
+            return (field.selector as { select: { options: Array<{ value: string }> } }).select.options.map((option) => option.value);
+        };
+        expect(offered()).toEqual([""]);
+        element.hass = fakeHass([{ id: "update.plug", platform: "shelly" }]);
+        await element.updateComplete;
+        expect(offered()).toEqual(["", "shelly"]);
+    });
+
     it("keeps the open group open when a group before it is removed", async () => {
         const { element, click, sent } = await editor({ groups: [{ name: "A" }, { name: "B", integration: "esphome" }] });
         await click(".editor-list:not(.nested) > .editor-item .editor-pick", 1);
