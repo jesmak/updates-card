@@ -34,7 +34,7 @@
         "stop": "Stop",
         "stop_confirm": "Stop updating? The update running now may still finish.",
         "updating": "Updating {name}",
-        "progress": "{done}/{n} done",
+        "progress": "{at}/{n}",
         "failed": "{name} wasn't updated",
         "not_installed": "The update ended, but the version is still {version}"
     },

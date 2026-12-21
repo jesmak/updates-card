@@ -34,7 +34,7 @@
         "stop": "Pysäytä",
         "stop_confirm": "Pysäytetäänkö päivitys? Juuri meneillään oleva päivitys voi vielä ajautua loppuun.",
         "updating": "Päivitetään {name}",
-        "progress": "{done}/{n} valmiina",
+        "progress": "{at}/{n}",
         "failed": "{name} ei päivittynyt",
         "not_installed": "Päivitys päättyi, mutta versio on yhä {version}"
     },

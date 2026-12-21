@@ -210,7 +210,7 @@ describe("an update-all script's run", () => {
         const element = await card(hassOf({}, "on"));
         expect([rowEnd(element, "Alpha"), rowEnd(element, "Beta")]).toEqual(["", ""]);
         await set(element, hassOf({ Alpha: DONE }, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 1/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 1/3");
 
         await set(element, hassOf({ Alpha: DONE }, "off"));
         expect([rowEnd(element, "Alpha"), rowEnd(element, "Beta"), rowEnd(element, "Gamma")]).toEqual(["Updated", "button", "button"]);
@@ -224,7 +224,7 @@ describe("an update-all script's run", () => {
         await set(element, hassOf({ Alpha: DONE }, "off"));
         expect(rowEnd(element, "Alpha")).toBe("Updated");
         await set(element, hassOf({ Alpha: DONE }, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/2");
         expect(all(element, ".seg")).toHaveLength(2);
         expect(rowEnd(element, "Alpha")).toBeUndefined();
     });
@@ -236,7 +236,7 @@ describe("an update-all script's run", () => {
         await press(element, "Alpha");
         await wait(element, 0);
         await set(element, hassOf({}, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3");
         await set(element, hassOf({ Alpha: { in_progress: true } }, "on"));
         expect(rowEnd(element, "Alpha")).toBe("Updating");
         expect(one(element, ".errline")).toBeNull();
@@ -247,16 +247,16 @@ describe("an update-all script's run", () => {
         await press(element, "Alpha");
         await wait(element, 0);
         await set(element, hassOf({}, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 0/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 0/2");
         await wait(element, VERSION_WAIT + 10_000);
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3");
         expect(rowEnd(element, "Alpha")).toBe("");
         expect(one(element, ".errline")).toBeNull();
     });
 
     it("takes on only rows that can be installed", async () => {
         const element = await card(hassOf({ Gamma: { features: 0 } }, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/2");
         expect(all(element, ".seg")).toHaveLength(2);
     });
 
@@ -267,10 +267,10 @@ describe("an update-all script's run", () => {
         const element = await card(hass);
         await press(element, "Alpha");
         await set(element, hassOf({}, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 0/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 0/2");
         refuse(new Error("Device busy"));
         await wait(element, 0);
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3");
         expect(rowEnd(element, "Alpha")).toBe("");
         expect(one(element, ".errline")).toBeNull();
     });
@@ -333,7 +333,7 @@ describe("an update-all script's run", () => {
         expect(one(element, ".sum")).toBeNull();
         expect([rowEnd(element, "Alpha"), rowVersions(element, "Alpha")]).toEqual(["Updated", "1.0 → 2.0"]);
         expect([rowEnd(element, "Beta"), rowVersions(element, "Beta")]).toEqual(["", "1.0 → 2.1"]);
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 1/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 1/3");
     });
 
     it("keeps a done row done while its device drops off during the run", async () => {
@@ -341,7 +341,7 @@ describe("an update-all script's run", () => {
         await set(element, hassOf({ Alpha: DONE }, "on"));
         await set(element, hassOf({ Alpha: { state: "unavailable" } }, "on"));
         expect(rowEnd(element, "Alpha")).toBe("Updated");
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 1/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 1/3");
     });
 
     it("keeps a rebooting device in its bunch", async () => {
@@ -360,7 +360,7 @@ describe("an update-all script's run", () => {
         await press(element, "Alpha");
         await set(element, hassOf({ Alpha: DONE }, "off", "Firmware"));
         await set(element, hassOf({ Alpha: DONE }, "on", "Firmware"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/2");
         expect(text(one(element, ".sum .pill"))).toBe("0/2");
         expect(one(element, ".sum .pill")!.classList.contains("off")).toBe(true);
     });
@@ -368,8 +368,8 @@ describe("an update-all script's run", () => {
     describe("a bunch's count during a run", () => {
         it.each([
             ["nothing of it reached yet", {}, "neutral", "0/3"],
-            ["one of it installing", { Alpha: { in_progress: true } }, "running", "0/3"],
-            ["one installing and one done", { Alpha: DONE, Beta: { in_progress: true } }, "running", "1/3"],
+            ["one of it installing", { Alpha: { in_progress: true } }, "running", "1/3"],
+            ["one installing and one done", { Alpha: DONE, Beta: { in_progress: true } }, "running", "2/3"],
             ["some of it done", { Alpha: DONE }, "neutral", "1/3"],
             ["all of it done", { Alpha: DONE, Beta: DONE, Gamma: DONE }, "done", "3/3"],
         ] as const)("marks a bunch's count by how it goes: %s", async (_name, step, kind, count) => {
@@ -429,17 +429,9 @@ describe("a done row with an update waiting", () => {
             ],
             "Updated",
             "1.0 → 2.0",
-            "Updating all · 1/3 done",
+            "Updating all · 1/3",
         ],
-        [
-            "a run's row moved, but not to the latest",
-            {},
-            false,
-            [[{ Alpha: STEP }, "on"]],
-            "Updated",
-            "1.0 → 1.5",
-            "Updating all · 1/3 done",
-        ],
+        ["a run's row moved, but not to the latest", {}, false, [[{ Alpha: STEP }, "on"]], "Updated", "1.0 → 1.5", "Updating all · 1/3"],
         [
             "a run's row moved, but not to the latest, when the run ends",
             {},
@@ -463,7 +455,7 @@ describe("a done row with an update waiting", () => {
             ],
             "",
             "2.0 → 3.0",
-            "Updating all · 0/2 done",
+            "Updating all · 0/2",
         ],
         [
             "a run's row done, then a newer update, when the run ends",
@@ -490,7 +482,7 @@ describe("a done row with an update waiting", () => {
             ],
             "",
             "2.0 → 3.0",
-            "Updating all · 0/3 done",
+            "Updating all · 0/3",
         ],
         [
             "a run's row done, then a newer update after the run",
@@ -512,7 +504,7 @@ describe("a done row with an update waiting", () => {
             [[{ Alpha: SKIPPED }, "on"]],
             "Updated",
             "1.0 → 2.0",
-            "Updating all · 1/3 done",
+            "Updating all · 1/3",
         ],
         [
             "a run's row done, the next release skipped, when the run ends",
@@ -536,7 +528,7 @@ describe("a done row with an update waiting", () => {
             ],
             "Updated",
             "1.0 → 2.0",
-            "Updating all · 1/1 done",
+            "Updating all · 1/1",
         ],
     ] as const)("%s", async (_name, start, own, steps, end, versions, line) => {
         const element = await card(hassOf(start, own ? "off" : "on"));
@@ -569,7 +561,7 @@ describe("the line", () => {
 
     it("says what the run is updating and how far it has got, with Stop", async () => {
         const element = await line(hassOf({ Alpha: { in_progress: true } }, "on"));
-        expect(said(element)).toEqual(["Updating Alpha", "0/3 done", "Stop"]);
+        expect(said(element)).toEqual(["Updating Alpha", "1/3", "Stop"]);
     });
 
     it("says that an update failed, with what still waits", async () => {
@@ -619,15 +611,21 @@ describe("a run kept by a queue sensor", () => {
         const element = await open(
             queued({ Alpha: DONE, Gamma: { in_progress: true } }, "running", { Alpha: "done", Beta: "failed", Gamma: "running" }),
         );
-        expect(text(one(element, ".hd-sub"))).toBe("Updating Gamma · 1/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Gamma · 3/3");
         expect(segments(element)).toEqual(["done", "failed", "running"]);
         expect(["Alpha", "Beta", "Gamma"].map((n) => rowEnd(element, n))).toEqual(["Updated", "Failed", "Updating"]);
         expect(rowVersions(element, "Alpha")).toBe("1.0 → 2.0");
     });
 
+    it("counts a bunch's failed row and the one installing as its bar does", async () => {
+        const statuses = { Alpha: "done", Beta: "failed", Gamma: "running" };
+        const element = await open(queued({ Alpha: DONE, Gamma: { in_progress: true } }, "running", statuses, "Firmware"));
+        expect(text(one(element, ".sum .pill"))).toBe("3/3");
+    });
+
     it("counts only the rows the script took", async () => {
         const element = await open(queued({}, "running", { Alpha: "running", Beta: "queued" }));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 0/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Alpha · 1/2");
         expect(rowEnd(element, "Gamma")).toBe("");
     });
 
@@ -657,7 +655,7 @@ describe("a run kept by a queue sensor", () => {
     it("counts a device that came back on its new version after its time ran out as done", async () => {
         const element = await open(queued({ Alpha: DONE }, "running", { Alpha: "failed", Beta: "running" }));
         expect(rowEnd(element, "Alpha")).toBe("Updated");
-        expect(text(one(element, ".hd-sub"))).toBe("Updating Beta · 1/2 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating Beta · 2/2");
     });
 
     it("lets go of such a device a while after the run, with nothing else changing", async () => {
@@ -684,7 +682,7 @@ describe("a run kept by a queue sensor", () => {
 
     it("follows the script while the sensor is missing", async () => {
         const element = await open(hassOf({}, "on"));
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/3");
     });
 
     it("reads a sensor with no run yet, or with items it can't read, as an empty queue", async () => {

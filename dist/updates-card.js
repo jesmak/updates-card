@@ -1172,7 +1172,7 @@ var en_default = {
     stop: "Stop",
     stop_confirm: "Stop updating? The update running now may still finish.",
     updating: "Updating {name}",
-    progress: "{done}/{n} done",
+    progress: "{at}/{n}",
     failed: "{name} wasn't updated",
     not_installed: "The update ended, but the version is still {version}"
   },
@@ -1310,7 +1310,7 @@ var fi_default = {
     stop: "Pys\xE4yt\xE4",
     stop_confirm: "Pys\xE4ytet\xE4\xE4nk\xF6 p\xE4ivitys? Juuri meneill\xE4\xE4n oleva p\xE4ivitys voi viel\xE4 ajautua loppuun.",
     updating: "P\xE4ivitet\xE4\xE4n {name}",
-    progress: "{done}/{n} valmiina",
+    progress: "{at}/{n}",
     failed: "{name} ei p\xE4ivittynyt",
     not_installed: "P\xE4ivitys p\xE4\xE4ttyi, mutta versio on yh\xE4 {version}"
   },
@@ -2659,6 +2659,7 @@ registry.customCards.push({
   preview: true
 });
 var px = (value) => parseFloat(value) || 0;
+var handled = (runs) => runs.filter((i7) => i7.doneAt !== void 0 || i7.queued === "failed").length;
 var SLACK_PX2 = 0.01;
 var MIN_ROWS = 5;
 var LIST_END_PX = 8;
@@ -3268,7 +3269,7 @@ var UpdatesCard = class extends i4 {
       }
     ] : [];
     away.push(...this.missingPart());
-    const progress = this.running && runs.length > 0 ? [{ long: this.text("common.progress", { done: runs.filter((i7) => i7.doneAt !== void 0).length, n: runs.length }) }] : [];
+    const progress = this.running && runs.length > 0 ? [{ long: this.runAt(runs) }] : [];
     if (names("running")) {
       return { main: this.text("common.updating", { name: names("running") }), parts: progress };
     }
@@ -3517,9 +3518,14 @@ var UpdatesCard = class extends i4 {
     let pill = A;
     if (this.running && runs.length > 0) {
       const done = runs.filter((s5) => s5.status === "done").length;
+      const installing = runs.some((s5) => s5.status === "running");
+      const at = Math.min(
+        runs.length,
+        runs.filter((s5) => s5.status === "done" || s5.status === "failed").length + (installing ? 1 : 0)
+      );
       const kind = statuses.includes("running") ? "running" : done === runs.length ? "done" : "off";
       pill = b2`<span class="pill ${kind}">
-                ${statuses.includes("running") ? b2`<ha-icon class="spin" icon="mdi:sync"></ha-icon>` : A}${done}/${runs.length}
+                ${statuses.includes("running") ? b2`<ha-icon class="spin" icon="mdi:sync"></ha-icon>` : A}${at}/${runs.length}
             </span>`;
     } else if (statuses.includes("running")) {
       pill = this.pill("running");
@@ -3698,7 +3704,7 @@ var UpdatesCard = class extends i4 {
   /** One line under the title: what is installing, what failed, or how much is waiting. */
   statusLine(active, runs) {
     const names = (status) => active.filter((s5) => s5.status === status).map((s5) => s5.row.name).join(", ");
-    const progress = this.running && runs.length > 0 ? this.text("common.progress", { done: runs.filter((i7) => i7.doneAt !== void 0).length, n: runs.length }) : "";
+    const progress = this.running && runs.length > 0 ? this.runAt(runs) : "";
     if (names("running")) {
       return [this.text("common.updating", { name: names("running") }), progress].filter(Boolean).join(" \xB7 ");
     }
@@ -3716,6 +3722,20 @@ var UpdatesCard = class extends i4 {
     ].filter(Boolean);
     return parts.length > 0 ? parts.join(" \xB7 ") : this.text("common.all_updated");
   }
+  /** Whether one of the run's rows is installing now: the queue sensor's word, or the entity's own without one. */
+  runInstalling(runs) {
+    if (runs.some((i7) => i7.queued)) {
+      return runs.some((i7) => i7.doneAt === void 0 && i7.queued === "running");
+    }
+    return [...this.installs.entries()].some(
+      ([id, i7]) => i7.by === "run" && i7.doneAt === void 0 && this.hass?.states[id]?.attributes.in_progress
+    );
+  }
+  /** Where the run is, as its bar shows it: the rows it is past, and the one installing now. */
+  runAt(runs) {
+    const at = Math.min(runs.length, handled(runs) + (this.runInstalling(runs) ? 1 : 0));
+    return this.text("common.progress", { at, n: runs.length });
+  }
   /** A thin bar with a segment per row of the run, coloured by how it is going. */
   progress(runs) {
     if (runs.some((i7) => i7.queued)) {
@@ -3724,9 +3744,7 @@ var UpdatesCard = class extends i4 {
             </div>`;
     }
     const done = runs.filter((i7) => i7.doneAt !== void 0).length;
-    const running = [...this.installs.entries()].some(
-      ([id, i7]) => i7.by === "run" && i7.doneAt === void 0 && this.hass?.states[id]?.attributes.in_progress
-    );
+    const running = this.runInstalling(runs);
     return b2`<div class="bar" role="presentation">
             ${runs.map((_2, index) => b2`<span class="seg ${index < done ? "done" : index === done && running ? "running" : ""}"></span>`)}
         </div>`;

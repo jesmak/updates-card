@@ -78,6 +78,9 @@ registry.customCards.push({
 
 const px = (value: string) => parseFloat(value) || 0;
 
+/** A run's rows it is past, done or failed, as many as its bar shows coloured. */
+const handled = (runs: Install[]) => runs.filter((i) => i.doneAt !== undefined || i.queued === "failed").length;
+
 /**
  * Room for a measure read in fractions of a pixel, so a text exactly as wide as its room still fits. Smaller than the
  * 1/64 px a browser lays out in.
@@ -859,10 +862,7 @@ export class UpdatesCard extends LitElement {
                   ]
                 : [];
         away.push(...this.missingPart());
-        const progress: LinePart[] =
-            this.running && runs.length > 0
-                ? [{ long: this.text("common.progress", { done: runs.filter((i) => i.doneAt !== undefined).length, n: runs.length }) }]
-                : [];
+        const progress: LinePart[] = this.running && runs.length > 0 ? [{ long: this.runAt(runs) }] : [];
         if (names("running")) {
             return { main: this.text("common.updating", { name: names("running") }), parts: progress };
         }
@@ -1150,9 +1150,15 @@ export class UpdatesCard extends LitElement {
         let pill: TemplateResult | typeof nothing = nothing;
         if (this.running && runs.length > 0) {
             const done = runs.filter((s) => s.status === "done").length;
+            const installing = runs.some((s) => s.status === "running");
+            // Where the bunch is, as the header counts it: the rows done or failed, and the one installing now
+            const at = Math.min(
+                runs.length,
+                runs.filter((s) => s.status === "done" || s.status === "failed").length + (installing ? 1 : 0),
+            );
             const kind = statuses.includes("running") ? "running" : done === runs.length ? "done" : "off";
             pill = html`<span class="pill ${kind}">
-                ${statuses.includes("running") ? html`<ha-icon class="spin" icon="mdi:sync"></ha-icon>` : nothing}${done}/${runs.length}
+                ${statuses.includes("running") ? html`<ha-icon class="spin" icon="mdi:sync"></ha-icon>` : nothing}${at}/${runs.length}
             </span>`;
         } else if (statuses.includes("running")) {
             pill = this.pill("running");
@@ -1353,10 +1359,7 @@ export class UpdatesCard extends LitElement {
                 .filter((s) => s.status === status)
                 .map((s) => s.row.name)
                 .join(", ");
-        const progress =
-            this.running && runs.length > 0
-                ? this.text("common.progress", { done: runs.filter((i) => i.doneAt !== undefined).length, n: runs.length })
-                : "";
+        const progress = this.running && runs.length > 0 ? this.runAt(runs) : "";
         if (names("running")) {
             return [this.text("common.updating", { name: names("running") }), progress].filter(Boolean).join(" · ");
         }
@@ -1376,6 +1379,22 @@ export class UpdatesCard extends LitElement {
         return parts.length > 0 ? parts.join(" · ") : this.text("common.all_updated");
     }
 
+    /** Whether one of the run's rows is installing now: the queue sensor's word, or the entity's own without one. */
+    private runInstalling(runs: Install[]): boolean {
+        if (runs.some((i) => i.queued)) {
+            return runs.some((i) => i.doneAt === undefined && i.queued === "running");
+        }
+        return [...this.installs.entries()].some(
+            ([id, i]) => i.by === "run" && i.doneAt === undefined && this.hass?.states[id]?.attributes.in_progress,
+        );
+    }
+
+    /** Where the run is, as its bar shows it: the rows it is past, and the one installing now. */
+    private runAt(runs: Install[]): string {
+        const at = Math.min(runs.length, handled(runs) + (this.runInstalling(runs) ? 1 : 0));
+        return this.text("common.progress", { at, n: runs.length });
+    }
+
     /** A thin bar with a segment per row of the run, coloured by how it is going. */
     private progress(runs: Install[]): TemplateResult {
         if (runs.some((i) => i.queued)) {
@@ -1384,9 +1403,7 @@ export class UpdatesCard extends LitElement {
             </div>`;
         }
         const done = runs.filter((i) => i.doneAt !== undefined).length;
-        const running = [...this.installs.entries()].some(
-            ([id, i]) => i.by === "run" && i.doneAt === undefined && this.hass?.states[id]?.attributes.in_progress,
-        );
+        const running = this.runInstalling(runs);
         return html`<div class="bar" role="presentation">
             ${runs.map((_, index) => html`<span class="seg ${index < done ? "done" : index === done && running ? "running" : ""}"></span>`)}
         </div>`;

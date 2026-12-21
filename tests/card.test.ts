@@ -300,7 +300,7 @@ describe("updates-card", () => {
         }
         await element.updateComplete;
         expect(all(element, ".install")).toHaveLength(0);
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/7 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/7");
         // The script alone, with no row installing yet, already turns the icon.
         expect(one(element, ".hd .hd-icon.running ha-icon")?.getAttribute("icon")).toBe("mdi:sync");
 
@@ -523,7 +523,7 @@ describe("updates-card following an update-all script", () => {
         waiting.states["script.update_devices"] = hass.states["script.update_devices"];
         element.hass = waiting;
         await element.updateComplete;
-        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/7 done");
+        expect(text(one(element, ".hd-sub"))).toBe("Updating all · 0/7");
         expect(all(element, ".seg")).toHaveLength(7);
     });
 });
