@@ -1,6 +1,6 @@
 {
     "name": "updates-card",
-    "version": "2.0.0",
+    "version": "2.1.0",
     "description": "Home Assistant dashboard card for update entities, in a list and in groups, such as by integration or area",
     "keywords": [
         "home-assistant",
