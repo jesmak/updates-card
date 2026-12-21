@@ -83,6 +83,8 @@ export interface UpdatesCardConfig extends LovelaceCardConfig, SizeConfig {
     install_action?: ActionConfig;
     /** A sensor that keeps a run's queue, which the card then shows instead of following the script itself. */
     queue_entity?: string;
+    /** What empties the queue sensor once its run is over. Without it, a run the sensor keeps can't be cleared from the card. */
+    clear_action?: ActionConfig;
     /** What the header's refresh button does, such as a script that reads the versions again. Without it, there is no such button. */
     refresh_action?: ActionConfig;
     /** The whole card, or a single row with its status. */

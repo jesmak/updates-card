@@ -139,6 +139,10 @@ export class UpdatesCardEditor extends LitElement {
                     ? []
                     : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]),
                 { name: "queue_entity", selector: { entity: { filter: { domain: "sensor" } } } },
+                // Without a queue sensor the card clears its own rows, with nothing to set.
+                ...(this.config.read_only || !this.config.queue_entity
+                    ? []
+                    : [{ name: "clear_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]),
                 ...(this.config.read_only
                     ? []
                     : [{ name: "refresh_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]),
@@ -424,7 +428,7 @@ export class UpdatesCardEditor extends LitElement {
         const config = { ...value };
         // A cleared title is unset, which brings the default back. A space is kept, as it is the way to have none.
         if (config.title == null) delete config.title;
-        for (const key of ["groups", "install_action", "refresh_action"] as const) {
+        for (const key of ["groups", "install_action", "clear_action", "refresh_action"] as const) {
             if (empty(config[key])) delete config[key];
         }
         // The defaults are left out of the YAML.

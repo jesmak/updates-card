@@ -1167,6 +1167,7 @@ var en_default = {
     install: "Update {name}",
     update_all: "Update all",
     update_all_running: "Updating all",
+    clear: "Clear",
     refresh: "Check for updates",
     refreshing: "Checking for updates",
     stop: "Stop",
@@ -1262,6 +1263,8 @@ var en_default = {
     install_action_helper: "What the Update all button does, such as a script that updates one device after another. Without it, there is no such button.",
     queue_entity: "Update queue sensor",
     queue_entity_helper: "A sensor that keeps track of how the update queue progresses. With it the card remembers its state even when the page is reloaded. The README describes the sensor's format.",
+    clear_action: "Clear",
+    clear_action_helper: "What the Clear button does, such as a script that empties the update queue sensor. Without it, the update queue's rows can't be cleared from the card.",
     refresh_action: "Check for updates",
     refresh_action_helper: "What the refresh button in the header does, such as a script that reads the devices' versions again. Without it, there is no such button.",
     list_rows: "Greatest height of the list, in rows",
@@ -1305,6 +1308,7 @@ var fi_default = {
     install: "P\xE4ivit\xE4 {name}",
     update_all: "P\xE4ivit\xE4 kaikki",
     update_all_running: "P\xE4ivitet\xE4\xE4n kaikkia",
+    clear: "Kuittaa",
     refresh: "Tarkista p\xE4ivitykset",
     refreshing: "Tarkistetaan p\xE4ivityksi\xE4",
     stop: "Pys\xE4yt\xE4",
@@ -1400,6 +1404,8 @@ var fi_default = {
     install_action_helper: "Mit\xE4 P\xE4ivit\xE4 kaikki -painike tekee, esimerkiksi skripti, joka p\xE4ivitt\xE4\xE4 laitteet yksi kerrallaan. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, P\xE4ivit\xE4 kaikki -painiketta ei n\xE4ytet\xE4.",
     queue_entity: "P\xE4ivitysjonon anturi",
     queue_entity_helper: "Anturi, joka pit\xE4\xE4 kirjaa siit\xE4, miten p\xE4ivitysjono etenee. Sen avulla kortti muistaa tilansa, vaikka sivu ladattaisiin uudelleen. Anturin muoto on kuvattu README:ss\xE4.",
+    clear_action: "Kuittaa",
+    clear_action_helper: "Mit\xE4 Kuittaa-painike tekee, esimerkiksi skripti, joka tyhjent\xE4\xE4 p\xE4ivitysjonon anturin. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, p\xE4ivitysjonon rivej\xE4 ei voi kuitata kortilta.",
     refresh_action: "Tarkista p\xE4ivitykset",
     refresh_action_helper: "Mit\xE4 otsikon tarkistuspainike tekee, esimerkiksi skripti, joka lukee laitteiden versiot uudelleen. Jos j\xE4t\xE4t asetuksen tyhj\xE4ksi, painiketta ei n\xE4ytet\xE4.",
     list_rows: "Listan suurin korkeus rivein\xE4",
@@ -1835,6 +1841,8 @@ var UpdatesCardEditor = class extends i4 {
         // A card with no buttons has nothing to update everything with.
         ...this.config.read_only ? [] : [{ name: "install_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }],
         { name: "queue_entity", selector: { entity: { filter: { domain: "sensor" } } } },
+        // Without a queue sensor the card clears its own rows, with nothing to set.
+        ...this.config.read_only || !this.config.queue_entity ? [] : [{ name: "clear_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }],
         ...this.config.read_only ? [] : [{ name: "refresh_action", selector: { ui_action: { actions: ["perform-action", "navigate", "url"] } } }]
       ],
       {
@@ -2091,7 +2099,7 @@ var UpdatesCardEditor = class extends i4 {
   commit(value, typed = false) {
     const config = { ...value };
     if (config.title == null) delete config.title;
-    for (const key of ["groups", "install_action", "refresh_action"]) {
+    for (const key of ["groups", "install_action", "clear_action", "refresh_action"]) {
       if (empty(config[key])) delete config[key];
     }
     if (config.when_quiet === WHEN_QUIET[0]) delete config.when_quiet;
@@ -2728,6 +2736,15 @@ var UpdatesCard = class extends i4 {
         this.sliding = false;
       }
     };
+    /** Puts the finished and failed rows away. A queue sensor's go once its action has emptied it, on every screen. */
+    this.clear = () => {
+      const installs = [...this.installs];
+      this.installs = new Map(installs.filter(([, install]) => install.queued));
+      const action = realAction(this.config.clear_action);
+      if (action && this.installs.size > 0) {
+        this.act(action);
+      }
+    };
     new ScrollFade(
       this,
       () => this.renderRoot.querySelectorAll(".list"),
@@ -3147,6 +3164,11 @@ var UpdatesCard = class extends i4 {
                 @click=${() => this.act(this.config.install_action)}
             >
                 <ha-icon icon="mdi:update"></ha-icon><span class="look-line-label">${label}</span>
+            </button>`;
+    } else if (!this.running && !busy && this.clearable(active)) {
+      const label = this.text("common.clear");
+      action = b2`<button class="action" title=${label} aria-label=${label} @click=${this.clear}>
+                <ha-icon icon="mdi:check"></ha-icon><span class="look-line-label">${label}</span>
             </button>`;
     }
     const status = this.statusLine(active, runs);
@@ -3798,6 +3820,11 @@ var UpdatesCard = class extends i4 {
     this.dispatchEvent(
       new CustomEvent("hass-action", { detail: { config: { tap_action: action }, action: "tap" }, bubbles: true, composed: true })
     );
+  }
+  /** Whether finished or failed rows are on show that can be put away. Those of a queue sensor need an action that empties it. */
+  clearable(active) {
+    const ended = active.filter((s5) => s5.status === "done" || s5.status === "failed");
+    return ended.length > 0 && (!ended.some((s5) => s5.install?.queued) || !!realAction(this.config.clear_action));
   }
   stop(script) {
     this.act({

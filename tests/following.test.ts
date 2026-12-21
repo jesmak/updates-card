@@ -40,9 +40,9 @@ function hassOf(step: Step, script: "on" | "off" = "off", title?: string): HomeA
 
 const DONE: Partial<Fake> = { state: "off", installed: "2.0" };
 
-async function card(hass: HomeAssistant): Promise<UpdatesCard> {
+async function card(hass: HomeAssistant, config = CONFIG): Promise<UpdatesCard> {
     const element = document.createElement("updates-card");
-    element.setConfig(CONFIG);
+    element.setConfig(config);
     element.hass = hass;
     document.body.append(element);
     await element.updateComplete;
@@ -83,6 +83,11 @@ function rowVersions(element: UpdatesCard, name: string): string {
 async function press(element: UpdatesCard, name: string): Promise<void> {
     const row = all(element, ".row:not(.sib)").find((r) => text(r.querySelector(".name")) === name)!;
     (row.querySelector(".install") as HTMLButtonElement).click();
+    await element.updateComplete;
+}
+
+async function tap(element: UpdatesCard, selector: string): Promise<void> {
+    (one(element, selector) as HTMLButtonElement).click();
     await element.updateComplete;
 }
 
@@ -196,12 +201,37 @@ describe("a row's own install", () => {
         expect(rowEnd(element, "Alpha")).toBe("Updated");
         expect(text(one(element, ".hd-sub"))).toBe("All updated");
         expect(one(element, ".hd .hd-icon.current ha-icon")?.getAttribute("icon")).toBe("mdi:check-circle-outline");
-        expect(one(element, ".action")).toBeNull();
         await wait(element, DONE_KEEP - 10_000);
         expect(rowEnd(element, "Alpha")).toBe("Updated");
         await wait(element, 20_000);
         expect(text(one(element, ".hd-sub"))).toBe("All up to date");
         expect(text(one(element, ".quiet-sum .name"))).toBe("3 up to date");
+    });
+
+    it("is put away with Clear once nothing is left to install", async () => {
+        const element = await card(hassOf({ Gamma: DONE }));
+        await press(element, "Alpha");
+        await set(element, hassOf({ Alpha: DONE, Gamma: DONE }));
+        expect(text(one(element, ".action"))).toBe("Update all");
+        await set(element, hassOf({ Alpha: DONE, Beta: DONE, Gamma: DONE }));
+        expect(text(one(element, ".action"))).toBe("Clear");
+        await tap(element, ".action");
+        expect(text(one(element, ".hd-sub"))).toBe("All up to date");
+        expect(one(element, ".action")).toBeNull();
+    });
+
+    it("has its failure put away with Clear on a card that can't update all", async () => {
+        const hass = hassOf({ Beta: DONE, Gamma: DONE });
+        hass.callService = () => Promise.reject(new Error("Device busy"));
+        const element = await card(hass, { type: CONFIG.type });
+        await press(element, "Alpha");
+        await wait(element, 0);
+        expect(text(one(element, ".errline"))).toBe("Device busy");
+        expect(text(one(element, ".action"))).toBe("Clear");
+        await tap(element, ".action");
+        expect(one(element, ".errline")).toBeNull();
+        expect(rowEnd(element, "Alpha")).toBe("button");
+        expect(text(one(element, ".hd-sub"))).toBe("1 waiting for an update");
     });
 });
 
@@ -596,14 +626,7 @@ describe("a run kept by a queue sensor", () => {
         return hass;
     }
 
-    async function open(hass: HomeAssistant): Promise<UpdatesCard> {
-        const element = document.createElement("updates-card");
-        element.setConfig(QUEUED);
-        element.hass = hass;
-        document.body.append(element);
-        await element.updateComplete;
-        return element;
-    }
+    const open = (hass: HomeAssistant, extra: Partial<UpdatesCardConfig> = {}) => card(hass, { ...QUEUED, ...extra });
 
     const segments = (element: UpdatesCard) => all(element, ".seg").map((s) => s.className.replace("seg", "").trim());
 
@@ -664,6 +687,45 @@ describe("a run kept by a queue sensor", () => {
         expect(rowEnd(element, "Alpha")).toBe("Updated");
         await wait(element, DONE_KEEP + 10_000);
         expect(rowEnd(element, "Alpha")).toBeUndefined();
+    });
+
+    describe("cleared", () => {
+        const CLEAR = { action: "perform-action", perform_action: "script.clear_update_queue" };
+        const ALL: Step = { Alpha: DONE, Beta: DONE, Gamma: DONE };
+
+        it("runs the clearing action, and its rows go once the sensor is empty", async () => {
+            const element = await open(queued(ALL, "idle", { Alpha: "done" }), { clear_action: CLEAR });
+            const actions: unknown[] = [];
+            element.addEventListener("hass-action", (event) => actions.push((event as CustomEvent).detail.config.tap_action));
+            expect(text(one(element, ".action"))).toBe("Clear");
+            await tap(element, ".action");
+            expect(actions).toEqual([CLEAR]);
+            expect(rowEnd(element, "Alpha")).toBe("Updated");
+            await set(element, queued(ALL, "idle", {}));
+            expect(rowEnd(element, "Alpha")).toBeUndefined();
+            expect(one(element, ".action")).toBeNull();
+        });
+
+        it.each([
+            ["without the action", ALL, "idle", { Alpha: "done" }, {}, undefined],
+            ["on a read-only card", ALL, "idle", { Alpha: "done" }, { clear_action: CLEAR, read_only: true }, undefined],
+            ["during the run", { Alpha: DONE }, "running", { Alpha: "done", Beta: "running" }, { clear_action: CLEAR }, "Stop"],
+            ["while a failed row can be tried again", { Gamma: DONE }, "idle", { Alpha: "failed" }, { clear_action: CLEAR }, "Update all"],
+        ] as const)("isn't offered %s", async (_case, step, state, statuses, extra, button) => {
+            const element = await open(queued(step, state, statuses), extra as Partial<UpdatesCardConfig>);
+            expect(one(element, ".action") ? text(one(element, ".action")) : undefined).toBe(button);
+        });
+
+        it("clears a row's own install without running the action", async () => {
+            const element = await open(queued({ Beta: DONE, Gamma: DONE }, "idle", {}), { clear_action: CLEAR });
+            const actions: unknown[] = [];
+            element.addEventListener("hass-action", (event) => actions.push(event));
+            await press(element, "Alpha");
+            await set(element, queued(ALL, "idle", {}));
+            await tap(element, ".action");
+            expect(rowEnd(element, "Alpha")).toBeUndefined();
+            expect(actions).toEqual([]);
+        });
     });
 
     it("drops a failure whose update was skipped", async () => {

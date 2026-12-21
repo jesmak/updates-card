@@ -701,6 +701,11 @@ export class UpdatesCard extends LitElement {
             >
                 <ha-icon icon="mdi:update"></ha-icon><span class="look-line-label">${label}</span>
             </button>`;
+        } else if (!this.running && !busy && this.clearable(active)) {
+            const label = this.text("common.clear");
+            action = html`<button class="action" title=${label} aria-label=${label} @click=${this.clear}>
+                <ha-icon icon="mdi:check"></ha-icon><span class="look-line-label">${label}</span>
+            </button>`;
         }
 
         const status = this.statusLine(active, runs);
@@ -1464,6 +1469,22 @@ export class UpdatesCard extends LitElement {
             new CustomEvent("hass-action", { detail: { config: { tap_action: action }, action: "tap" }, bubbles: true, composed: true }),
         );
     }
+
+    /** Whether finished or failed rows are on show that can be put away. Those of a queue sensor need an action that empties it. */
+    private clearable(active: Shown[]): boolean {
+        const ended = active.filter((s) => s.status === "done" || s.status === "failed");
+        return ended.length > 0 && (!ended.some((s) => s.install?.queued) || !!realAction(this.config!.clear_action));
+    }
+
+    /** Puts the finished and failed rows away. A queue sensor's go once its action has emptied it, on every screen. */
+    private clear = (): void => {
+        const installs = [...this.installs];
+        this.installs = new Map(installs.filter(([, install]) => install.queued));
+        const action = realAction(this.config!.clear_action);
+        if (action && this.installs.size > 0) {
+            this.act(action);
+        }
+    };
 
     private stop(script: string): void {
         this.act({

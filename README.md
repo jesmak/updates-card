@@ -60,6 +60,7 @@ Every option can be set in the card's visual editor, except the three [set in YA
 | `groups`         | list    | The groups, each with the options below. Without any, every update entity in one group                                                                                                                                          |                                           |
 | `install_action` | action  | What the **Update all** button does. The editor offers performing an action, navigating and opening a URL, and YAML takes any dashboard action. A script is followed while it runs (below). Without it, there is no such button |                                           |
 | `queue_entity`   | string  | A sensor that keeps track of a run, which the card then shows instead of following the script ([A queue sensor](#a-queue-sensor))                                                                                               |                                           |
+| `clear_action`   | action  | What the **Clear** button does to a run kept by `queue_entity`, such as a script that empties the sensor ([A queue sensor](#a-queue-sensor)). Not needed without `queue_entity`                                                 |                                           |
 | `refresh_action` | action  | What the refresh button in the header does, such as a script that reads the versions again ([What it shows](#what-it-shows)). Its icon turns while the script runs. Without it, there is no such button                         |                                           |
 | `when_quiet`     | string  | What the card shows while nothing is waiting. `groups` is a row for each group, `tiles` is tiles of what there is over a line that opens to every device, `line` is that line alone                                             | `groups`                                  |
 | `list_rows`      | number  | The list's greatest height in rows of a sections view, 1 or more, while the card's height follows its content ([Sizes](#sizes)). A longer list scrolls                                                                          | `4`                                       |
@@ -156,6 +157,11 @@ that leaves some of them out ends short of the total.
 The card follows the script only while the page is open, and can't tell which rows the script takes or which of them
 failed. With a [queue sensor](#a-queue-sensor) in `queue_entity` it can.
 
+**Clearing.** An updated row stays on show for five minutes, and a failed one until it is tried again or gets its update
+some other way. Once **Update all** has nothing left to install, or on a card without it, the header has a **Clear**
+button that puts both away at once. The rows of a queue sensor's run have it only with a `clear_action`, as the sensor
+would otherwise bring them back.
+
 **Checking for updates.** Some update entities hear of a new version only now and then, such as once a day. With
 `refresh_action` the header has a button that makes them check now, whether anything is waiting or not. It runs any
 action. When that is a script, the button's icon turns and the button rests until the script ends, so a script that waits for
@@ -208,7 +214,7 @@ status in words in the colour of its state, with the rest at its end. While all 
 there are and the version they share, and otherwise what is out of reach, the version the waiting ones all go to or
 how far a run is. Where
 the words don't fit, the rest becomes icons with their counts, and on the narrowest card it is left out. The header's
-button is at the end, Update all or Stop, as on the full card, and only its icon when its text would cut the status
+button is at the end, Update all, Stop or Clear, as on the full card, and only its icon when its text would cut the status
 short. The refresh button, when there is one, is before it. `when_quiet` and `list_rows` are not read, and the editor leaves them out.
 
 ## Sizes
@@ -363,6 +369,28 @@ script:
               event_data:
                 entity_id: "{{ repeat.item.entity_id }}"
                 status: "{{ 'done' if wait.completed else 'failed' }}"
+```
+
+The card's **Clear** button runs its `clear_action`. This script empties the sensor by starting a run of nothing, and leaves
+a run that is going on alone.
+
+```yaml
+script:
+  clear_update_queue:
+    sequence:
+      - condition: state
+        entity_id: script.update_esphome_devices
+        state: "off"
+      - event: update_queue_started
+        event_data:
+          items: []
+```
+
+```yaml
+queue_entity: sensor.update_queue
+clear_action:
+  action: perform-action
+  perform_action: script.clear_update_queue
 ```
 
 ### Everything Home Assistant itself and the Marketplace update
