@@ -144,13 +144,14 @@ row keeps showing "Updating" until the new version shows, for up to three minute
 then shows that the update failed. An entity whose integration can't install updates has no button, and a tap on any
 row opens its details.
 
-<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/running-light.png#gh-light-mode-only" width="460" alt="Updating all, with a stop button, a progress bar of seven segments, the folded row of the house at 0 of 5 and the garden's rows waiting their turn">
-<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/running-dark.png#gh-dark-mode-only" width="460" alt="Updating all, with a stop button, a progress bar of seven segments, the folded row of the house at 0 of 5 and the garden's rows waiting their turn">
+<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/running-light.png#gh-light-mode-only" width="460" alt="Updating the desk lamp, the first of seven, with a stop button, a progress bar of seven segments, the folded row of the house at 1 of 5 and the garden's rows waiting their turn">
+<img src="https://raw.githubusercontent.com/jesmak/updates-card/main/docs/images/running-dark.png#gh-dark-mode-only" width="460" alt="Updating the desk lamp, the first of seven, with a stop button, a progress bar of seven segments, the folded row of the house at 1 of 5 and the garden's rows waiting their turn">
 
 **Updating all.** The **Update all** button runs `install_action`. When the action runs a script, by its own name
 (`script.update_devices`) or with `script.turn_on` on one script, the card follows the script while it runs. It hides
-the rows' buttons, counts what it has updated, and offers **Stop**, which asks first and then turns the script off. The
-count covers every waiting row the card can install, so a script that leaves some of them out ends short of the total.
+the rows' buttons, counts how far it has got, the rows updated or failed and the one updating now, and offers **Stop**,
+which asks first and then turns the script off. The count covers every waiting row the card can install, so a script
+that leaves some of them out ends short of the total.
 
 The card follows the script only while the page is open, and can't tell which rows the script takes or which of them
 failed. With a [queue sensor](#a-queue-sensor) in `queue_entity` it can.
